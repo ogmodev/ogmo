@@ -4,16 +4,16 @@ milestone: v0.2
 current_phase: 2
 current_phase_name: Capabilities End-to-End
 status: executing
-stopped_at: Completed 02-02-PLAN.md
-last_updated: "2026-12-18T23:34:48.119Z"
+stopped_at: Completed 02-03-PLAN.md
+last_updated: "2026-12-18T23:41:12.195Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 2 execution started
-state_head: b417e35bc31335ddfab02cf6b7f8a2437e8f63e8
+state_head: 6db121f37b61d18004758d05b516f70dacac9663
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 7
-  completed_plans: 5
+  completed_plans: 6
 milestone_name: Control Plane & Ecosystem Signals
 ---
 
@@ -27,7 +27,7 @@ See: .planning/PROJECT.md (updated 2026-12-14)
 ## Current Position
 
 Phase: 2 (Capabilities End-to-End) — EXECUTING
-Plan: 3 of 4
+Plan: 4 of 4
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 2 execution started
 
@@ -60,6 +60,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 01 P02 | 7min | 2 tasks | 0 files |
 | Phase 2 P1 | 3min | 2 tasks | 8 files |
 | Phase 02 P02 | 2min | 3 tasks | 9 files |
+| Phase 02 P03 | 5min | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -79,6 +80,9 @@ Recent decisions affecting current work:
 - [Phase 01]: Monitor-live live issue legs NOT-APPLICABLE off-main (ref guard refs/heads/main): dispatches A/B/C (50113098864, 50113317860, 50113617171) skipped with 0 issues; lifecycle proven offline, live proof deferred to first persistent failure on main post-merge (deferred-items.md)
 - [Phase 2]: Capabilities are tri-state bool|None end to end: type(value) is bool guards at both ingest seams, catalogue-authoritative None-fill merge, and one capability_reasons helper gating require_vision in _apply_filters and exclusion_reasons; snapshot stays v4 via the validator optional set
 - [Phase 02]: All three --require-* gates share one declarative (field, flag, reason) list consumed by both filter paths; structured_output is published JSON-only; SC4 catalogue precedence proven on conflicting sources
+- [Phase 02]: max_output stays a formatter alias of limit.output; explain_tiers emits it and a test asserts no stored NormalizedModel field
+- [Phase 02]: models.json capabilities project per field across snapshot -> rank -> explanation because rank.json dumps with exclude_none
+- [Phase 02]: prefer warnings resolve reasons privacy first, then capability, then not found; the explain table appends Vision/Tools/Reasoning after Turn Cost
 
 ### Pending Todos
 
@@ -98,6 +102,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-18T23:34:48.069Z
-Stopped at: Completed 02-02-PLAN.md
+Last session: 2026-12-18T23:41:12.144Z
+Stopped at: Completed 02-03-PLAN.md
 Resume file: None
