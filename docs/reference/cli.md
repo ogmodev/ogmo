@@ -128,11 +128,19 @@ These options apply to `select` and `rank`.
 | `--allow-free-training` | off | Allow free endpoints that train on request data |
 | `--require-zdr` | off | Only allow zero-data-retention models; unknown retention fails |
 | `--max-retention-days <N>` | none | Exclude models retaining data longer than N days; unknown retention fails |
+| `--require-vision` | off | Only allow models whose vision capability is proven; `false`, `null` or missing fails |
+| `--require-tools` | off | Only allow models whose tool-calling capability is proven; `false`, `null` or missing fails |
+| `--require-reasoning` | off | Only allow models whose reasoning capability is proven; `false`, `null` or missing fails |
 
 Privacy filters apply to every tier, including `free`, and to `--prefer` pins. A pinned model
 that fails them is ignored with a warning. Models without privacy data pass unless `--require-zdr`
 or `--max-retention-days` is set. The API's `limited_regions` flag is advisory regional
 availability, not the workspace Global setting, so it does not block on its own.
+
+Capability gates fail closed on unknown: when `--require-vision`, `--require-tools` or
+`--require-reasoning` is set, a model whose capability is `false`, `null` or missing is excluded,
+because only a published `true` proves the capability. With no capability flag set, nothing is
+excluded for capability.
 
 ### Selection and command-specific
 

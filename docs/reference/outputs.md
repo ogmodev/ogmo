@@ -92,6 +92,9 @@ Example single-plan payload:
     "allow_free_training": false,
     "max_retention_days": null,
     "require_zdr": false,
+    "require_vision": false,
+    "require_tools": false,
+    "require_reasoning": false,
     "min_context": 0,
     "min_output": 0,
     "max_output_cost": null,
@@ -131,6 +134,7 @@ resolved, so a consumer can compare runs without knowing the CLI defaults.
 | `profile`, `price_basis` | Effective ranking modes |
 | `allow_global_region`, `allow_paid_training`, `allow_free_training` | Privacy opt-ins |
 | `max_retention_days`, `require_zdr` | Retention filters |
+| `require_vision`, `require_tools`, `require_reasoning` | Capability gates; a model with `false`, `null` or missing capability is excluded when set |
 | `min_context`, `min_output`, `max_output_cost`, `max_burn` | User limits |
 | `skip` | Sorted skipped model IDs |
 | `prefer` | Tier-to-model pins |
@@ -153,6 +157,8 @@ plan. Keyed by tier. Each entry includes:
 | `bpe` | Bidirectional Pareto Efficiency; `1.000` for frontier models |
 | `is_pareto` | Whether the model is on the frontier |
 | `context` | Context window |
+| `max_output` | Output token limit, aliased from `limit.output`; a formatter alias, never a stored field |
+| `vision`, `tool_calling`, `reasoning`, `structured_output` | Capability tri-state: `true`, `false` or `null` (`null` = not published upstream) |
 | `requests_per_5h`, `requests_per_month` | Console request estimates, when available |
 | `privacy` | Privacy record, when available |
 | `price_multiplier`, `next_price_change` | Effective multiplier and upcoming change, when present |
@@ -193,8 +199,8 @@ benchmarks for a paid tier.
 Without `--plan`, one table covers every plan: `Plan`, `Tier`, `Model ID`, `Model Name`,
 `Allowance`, `Output Cost`, `Context`. With `--plan`, the table keeps the single-plan columns
 `Tier`, `Model ID`, `Model Name`, `Allowance (<plan>)`, `Output Cost`, `Context`. With
-`--explain`, adds `IQ`, `BPE`, `Burn %`, `Turn Cost`, and `Price x` when any selected model has
-a multiplier.
+`--explain`, adds `IQ`, `BPE`, `Burn %`, `Turn Cost`, `Vision`, `Tools`, `Reasoning`, and
+`Price x` when any selected model has a multiplier.
 
 ### `compact`
 
@@ -290,7 +296,7 @@ The serialized `SnapshotDiff` object:
 | `added`, `removed` | Model IDs |
 | `status_changes` | Per-model old and new status |
 | `pricing_changes` | Per-model changed pricing and allowance fields |
-| `capability_changes` | Per-model changed context and benchmark fields |
+| `capability_changes` | Per-model changed context, output limit, benchmark and capability fields (`vision`, `tool_calling`, `reasoning`, `structured_output`) |
 | `privacy_changes` | Per-model changed privacy fields |
 | `tier_changes` | Old and new pick per tier |
 | `changes` | A compact per-model list combining the changes |
@@ -314,7 +320,7 @@ They appear at the top level of `select` and `rank` JSON, in both snapshots in `
 | --- | --- |
 | `select.json` | All-plan, all-profile consumer payload from `select --format json --explain --top-n 3 --all-profiles` |
 | `rank.json` | Every available model ranked by Pareto metrics |
-| `models.json` | Status and AA-ranking flag of every catalogue model |
+| `models.json` | Every catalogue model with `model_id`, `name`, `status`, `tiers`, `aa_ranking`, `rank`, `reason` and the capability keys `vision`, `tool_calling`, `reasoning`, `structured_output`, `max_output` |
 | `plans/go.json`, `plans/go-plus.json`, `plans/go-teams.json` | Per-plan aliases derived from `select.json`, with top-3 choices per tier |
 | `snapshot.json` | Normalized ingest snapshot |
 | `free-matrix.json` | Free pick under each privacy and region flag combination |
