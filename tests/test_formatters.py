@@ -515,6 +515,28 @@ def test_explain_tiers_and_table():
     assert "4.2%" in tbl_explain
 
 
+def test_explain_tiers_capability_keys():
+    m = make_model(
+        "cap-1",
+        vision=True,
+        tool_calling=False,
+        reasoning=True,
+        structured_output=None,
+    )
+    expl = explain_tiers({"heavy": m.full_id, "light": ""}, [m])
+
+    for tier in ("heavy", "light"):
+        assert {"vision", "tool_calling", "reasoning", "structured_output"} <= set(expl[tier])
+    assert expl["heavy"]["vision"] is True
+    assert expl["heavy"]["tool_calling"] is False
+    assert expl["heavy"]["reasoning"] is True
+    assert expl["heavy"]["structured_output"] is None
+    assert expl["light"]["vision"] is None
+    assert expl["light"]["tool_calling"] is None
+    assert expl["light"]["reasoning"] is None
+    assert expl["light"]["structured_output"] is None
+
+
 def _sample_diff() -> SnapshotDiff:
     return SnapshotDiff(
         generated_at="2026-02-01T00:00:05Z",

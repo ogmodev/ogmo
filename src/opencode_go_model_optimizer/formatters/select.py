@@ -129,6 +129,9 @@ def settings_payload(criteria: SelectionCriteria) -> dict[str, Any]:
         "allow_free_training": criteria.allow_free_training,
         "max_retention_days": criteria.max_retention_days,
         "require_zdr": criteria.require_zdr,
+        "require_vision": criteria.require_vision,
+        "require_tools": criteria.require_tools,
+        "require_reasoning": criteria.require_reasoning,
         "min_context": criteria.min_context,
         "min_output": criteria.min_output,
         "max_output_cost": criteria.max_output_cost,
@@ -182,6 +185,10 @@ def explain_tiers(
                 "bpe": round(m.bpe, 4) if m.bpe is not None else None,
                 "is_pareto": m.is_pareto,
                 "context": m.limit.context,
+                "vision": m.vision,
+                "tool_calling": m.tool_calling,
+                "reasoning": m.reasoning,
+                "structured_output": m.structured_output,
             }
             est = m.request_estimate
             explanations[tier]["requests_per_5h"] = json_count(est.per_5h) if est else None
@@ -197,6 +204,10 @@ def explain_tiers(
             explanations[tier] = {
                 "model_id": full_id or "None",
                 "name": "",
+                "vision": None,
+                "tool_calling": None,
+                "reasoning": None,
+                "structured_output": None,
             }
     return explanations
 

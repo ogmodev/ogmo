@@ -327,6 +327,100 @@ def test_capability_gate_matrix():
     assert all(capability_reasons(m, SelectionCriteria()) == [] for m in models)
 
 
+_CAPABILITY_GATE_CASES = [
+    ("require_vision", "vision", "vision capability not proven (--require-vision)"),
+    ("require_tools", "tool_calling", "tool_calling capability not proven (--require-tools)"),
+    ("require_reasoning", "reasoning", "reasoning capability not proven (--require-reasoning)"),
+]
+
+
+@pytest.mark.parametrize(("flag", "field", "reason"), _CAPABILITY_GATE_CASES)
+def test_capability_gate_matrix_all_flags(flag, field, reason):
+    common = {"aa_iq": 80.0, "output": 1.0, "monthly_allowance": 50.0}
+    proven = make_model(f"{field}-true", **common, **{field: True})
+    unproven = [
+        make_model(f"{field}-false", **common, **{field: False}),
+        make_model(f"{field}-none", **common, **{field: None}),
+        make_model(f"{field}-missing", **common),
+    ]
+
+    criteria = SelectionCriteria(**{flag: True})
+    for blocked in unproven:
+        assert capability_reasons(blocked, criteria) == [reason]
+        assert exclusion_reasons(blocked, criteria) == [reason]
+    assert capability_reasons(proven, criteria) == []
+
+    selection = select_tiers([proven, *unproven], criteria)
+    assert {m.full_id for m in selection.models} == {proven.full_id}
+    assert {item["model_id"] for item in selection.excluded} == {m.full_id for m in unproven}
+    assert all(item["reasons"] == [reason] for item in selection.excluded)
+
+
+def test_capability_gate_no_flag_excludes_nothing():
+    all_none = make_model(
+        "all-none",
+        aa_iq=80.0,
+        output=1.0,
+        monthly_allowance=50.0,
+        vision=None,
+        tool_calling=None,
+        reasoning=None,
+        structured_output=None,
+    )
+    plain = make_model("plain", aa_iq=80.0, output=1.0, monthly_allowance=50.0)
+    criteria = SelectionCriteria()
+
+    assert capability_reasons(all_none, criteria) == []
+    assert exclusion_reasons(all_none, criteria) == []
+    none_picks = select_tiers([all_none], criteria).primary
+    plain_picks = select_tiers([plain], criteria).primary
+    assert none_picks["heavy"] == all_none.full_id
+    assert {tier for tier, pick in none_picks.items() if pick} == {
+        tier for tier, pick in plain_picks.items() if pick
+    }
+
+
+def test_capability_gate_free_pool():
+    reason = "tool_calling capability not proven (--require-tools)"
+    free_none = make_model("free-none", tool_calling=None, release_date="2026-12-09")
+    free_ok = make_model("free-ok", tool_calling=True, release_date="2026-12-01")
+    paid_blocked = make_model(
+        "paid-blocked", aa_iq=70.0, output=1.0, monthly_allowance=50.0, tool_calling=None
+    )
+    paid_ok = make_model(
+        "paid-ok", aa_iq=80.0, output=1.0, monthly_allowance=50.0, tool_calling=True
+    )
+    models = [free_none, free_ok, paid_blocked, paid_ok]
+
+    baseline = select_tiers(models, SelectionCriteria())
+    assert baseline.primary["free"] == free_none.full_id
+
+    selection = select_tiers(models, SelectionCriteria(require_tools=True))
+    assert selection.primary["free"] == free_ok.full_id
+    reasons = {item["model_id"]: item["reasons"] for item in selection.excluded}
+    assert reasons[free_none.full_id] == [reason]
+    assert reasons[paid_blocked.full_id] == [reason]
+    assert paid_ok.full_id not in reasons
+
+
+def test_capability_gate_prefer_cannot_bypass():
+    reason = "vision capability not proven (--require-vision)"
+    pinned = make_model(
+        "pinned-no-vision", aa_iq=90.0, output=1.0, monthly_allowance=50.0, vision=False
+    )
+    capable = make_model("capable", aa_iq=60.0, output=1.0, monthly_allowance=50.0, vision=True)
+    criteria = SelectionCriteria(preferred_tiers={"heavy": "pinned-no-vision"}, require_vision=True)
+
+    assert capability_reasons(pinned, criteria) == [reason]
+    selection = select_tiers([pinned, capable], criteria)
+    assert selection.primary["heavy"] == capable.full_id
+    assert pinned.full_id not in selection.primary.values()
+    assert any(
+        item["model_id"] == pinned.full_id and item["reasons"] == [reason]
+        for item in selection.excluded
+    )
+
+
 def test_preferred_models_are_not_reported_as_excluded():
     benchmarked = make_model("benchmarked", input=1.0, output=2.0, aa_iq=80.0)
     unbenchmarked = make_model("unbenchmarked", input=1.0, output=2.0, monthly_allowance=10.0)

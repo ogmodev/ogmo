@@ -27,6 +27,8 @@ class SelectionCriteria:
     max_retention_days: int | None = None
     require_zdr: bool = False
     require_vision: bool = False
+    require_tools: bool = False
+    require_reasoning: bool = False
     min_context: int = 0
     min_output: int = 0
     max_output_cost: float | None = None
@@ -80,6 +82,8 @@ def passes_privacy(m: NormalizedModel, c: SelectionCriteria) -> bool:
 
 _CAPABILITY_GATES: tuple[tuple[str, str, str], ...] = (
     ("vision", "require_vision", "vision capability not proven (--require-vision)"),
+    ("tool_calling", "require_tools", "tool_calling capability not proven (--require-tools)"),
+    ("reasoning", "require_reasoning", "reasoning capability not proven (--require-reasoning)"),
 )
 
 

@@ -354,6 +354,70 @@ def test_select_json_includes_settings(snap_path, capsys):
     assert settings["min_context"] == 1000
 
 
+def test_require_vision_excludes_unproven(tmp_path, capsys):
+    unproven = make_model("unproven", aa_iq=95.0, output=1.0, monthly_allowance=50.0)
+    proven = make_model("proven", aa_iq=60.0, output=1.0, monthly_allowance=50.0, vision=True)
+    path = write_snapshot(tmp_path / "vision.json", [unproven, proven])
+
+    data = run_cli_json(
+        capsys,
+        "select",
+        "--plan",
+        "go",
+        "--snapshot",
+        str(path),
+        "--format",
+        "json",
+        "--explain",
+        "--require-vision",
+    )
+    reasons = {item["model_id"]: item["reasons"] for item in data["excluded"]}
+    assert reasons[unproven.full_id] == ["vision capability not proven (--require-vision)"]
+    assert unproven.full_id not in data["tiers"].values()
+    assert data["settings"]["require_vision"] is True
+
+    baseline = run_cli_json(
+        capsys, "select", "--plan", "go", "--snapshot", str(path), "--format", "json"
+    )
+    assert baseline["tiers"]["heavy"] == unproven.full_id
+    assert baseline["settings"]["require_vision"] is False
+
+
+def test_require_tools_and_reasoning_flags_echo_and_exclude(tmp_path, capsys):
+    unproven = make_model("unproven", aa_iq=80.0, output=1.0, monthly_allowance=50.0)
+    capable = make_model(
+        "capable",
+        aa_iq=70.0,
+        output=1.0,
+        monthly_allowance=50.0,
+        tool_calling=True,
+        reasoning=True,
+    )
+    path = write_snapshot(tmp_path / "gates.json", [unproven, capable])
+
+    data = run_cli_json(
+        capsys,
+        "select",
+        "--plan",
+        "go",
+        "--snapshot",
+        str(path),
+        "--format",
+        "json",
+        "--explain",
+        "--require-tools",
+        "--require-reasoning",
+    )
+    assert data["settings"]["require_tools"] is True
+    assert data["settings"]["require_reasoning"] is True
+    reasons = {item["model_id"]: item["reasons"] for item in data["excluded"]}
+    assert reasons[unproven.full_id] == [
+        "tool_calling capability not proven (--require-tools)",
+        "reasoning capability not proven (--require-reasoning)",
+    ]
+    assert unproven.full_id not in data["tiers"].values()
+
+
 def test_cli_rank_filters(snap_path, capsys):
     models = run_cli_json(
         capsys,

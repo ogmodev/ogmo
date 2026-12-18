@@ -240,6 +240,21 @@ def _build_parent_parsers() -> tuple[
         action="store_true",
         help="Only allow zero-data-retention models (unknown fails)",
     )
+    filt.add_argument(
+        "--require-vision",
+        action="store_true",
+        help="Only allow models proven to accept image input (unknown fails)",
+    )
+    filt.add_argument(
+        "--require-tools",
+        action="store_true",
+        help="Only allow models proven to support tool calling (unknown fails)",
+    )
+    filt.add_argument(
+        "--require-reasoning",
+        action="store_true",
+        help="Only allow models proven to support reasoning (unknown fails)",
+    )
 
     return plan, select_plan, aa, ranking, price, filt
 
