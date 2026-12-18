@@ -159,6 +159,22 @@ def test_catalogue_capabilities_extraction():
     assert models["tools-off"].tool_calling is False
 
 
+def test_catalogue_capabilities_malformed_values_ignored():
+    items = [
+        {"id": "int-tools", "capabilities": {"tools": 1}},
+        {"id": "str-tools", "capabilities": {"tools": "true"}},
+        {"id": "list-tools", "capabilities": {"tools": []}},
+        {"id": "str-modalities", "modalities": {"input": "text"}},
+        {"id": "mixed-modalities", "modalities": {"input": [1, None, "image/png"]}},
+    ]
+    models = {m.id: m for m in parse_catalogue_http(items)}
+
+    for model_id in ("int-tools", "str-tools", "list-tools"):
+        assert models[model_id].tool_calling is None
+    assert models["str-modalities"].vision is None
+    assert models["mixed-modalities"].vision is True
+
+
 def test_snapshot_lifecycle(tmp_path):
     models = parse_catalogue_http(CATALOGUE_HTTP_DATA)
     snap = create_snapshot(models, privacy=parse_privacy(MDX_TEXT))
@@ -178,6 +194,39 @@ def test_snapshot_lifecycle(tmp_path):
     assert loaded.schema_version == snap.schema_version
     assert len(loaded.models) == len(snap.models)
     assert loaded.models[0].id == snap.models[0].id
+
+
+def test_snapshot_lifecycle_pre_capability_v4_loads(tmp_path):
+    snap = load_snapshot(FIXTURES_DIR / "live_snapshot.json")
+    assert snap.schema_version == 4
+    assert all(
+        (m.vision, m.tool_calling, m.reasoning, m.structured_output) == (None, None, None, None)
+        for m in snap.models
+    )
+
+    out_file = tmp_path / "pre-capability-snapshot.json"
+    save_snapshot(snap, out_file)
+    payload = json.loads(out_file.read_text(encoding="utf-8"))
+    assert all(model["vision"] is None for model in payload["models"])
+
+    reloaded = load_snapshot(out_file)
+    assert all(
+        (m.vision, m.tool_calling, m.reasoning, m.structured_output) == (None, None, None, None)
+        for m in reloaded.models
+    )
+
+
+def test_snapshot_lifecycle_capability_values_roundtrip(tmp_path):
+    model = make_model("cap-model", vision=True, tool_calling=False)
+    snap = Snapshot(opencode_fetched_at="2026-01-01T00:00:00Z", plan="go", models=[model])
+    out_file = tmp_path / "capability-snapshot.json"
+    save_snapshot(snap, out_file)
+
+    loaded = load_snapshot(out_file).models[0]
+    assert loaded.vision is True
+    assert loaded.tool_calling is False
+    assert loaded.reasoning is None
+    assert loaded.structured_output is None
 
 
 def test_extract_token_cost_and_model_limit_edge_cases():
@@ -748,6 +797,14 @@ def test_models_dev_capabilities_extraction():
     flat = _extract_metadata({"tool_call": False, "structured_output": True})
     assert flat["tool_calling"] is False
     assert flat["structured_output"] is True
+
+
+def test_models_dev_attachment_is_not_vision():
+    pdf_only = _extract_metadata({"attachment": True, "modalities": {"input": ["text", "pdf"]}})
+    assert pdf_only["vision"] is False
+
+    attachment_only = _extract_metadata({"attachment": True})
+    assert attachment_only.get("vision") is None
 
 
 def test_fetch_models_dev_success_and_failure():
