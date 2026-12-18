@@ -612,29 +612,34 @@ def format_capability(value: bool | None) -> str:
 | A4 | Synthetic fixture capability values shaped like the live payloads are acceptable test data (no raw catalogue committed) `[ASSUMED]`. | Validation Architecture | If reviewers require recorded counts, fixtures can be regenerated from the live payload shape without committing it. |
 | A5 | `max_output` is published in `models.json` rows and `explanations.<tier>` but not added to `rank.json` or stored on the snapshot model `[ASSUMED]`. | Open Questions | If a consumer wants it in rank, add a formatter alias later; no contract break. |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Exact reason strings for tools/reasoning.**
+1. **Exact reason strings for tools/reasoning.** (RESOLVED)
    - What we know: CONTEXT fixes the shape `"{capability} capability not proven (--require-{flag})"` and the vision example.
    - What's unclear: whether `{capability}` is the field name (`tool_calling`) or the flag stem (`tools`).
    - Recommendation: use the SC1 field names for greppability: `tool_calling capability not proven (--require-tools)` and `reasoning capability not proven (--require-reasoning)`; lock them in tests and docs.
+   - Resolution: the SC1 field names are used verbatim in `_CAPABILITY_GATES` and locked by 02-02's tests.
 
-2. **Does `structured_output` get a `--explain` table column?**
+2. **Does `structured_output` get a `--explain` table column?** (RESOLVED)
    - What we know: Q4 selected vision/tools/reasoning and allowed structured output "if it fits cleanly".
    - What's unclear: table width.
    - Recommendation: add only `Vision`, `Tools`, `Reasoning`; keep `structured_output` JSON-only. The table is already wide, and the JSON is the contract.
+   - Resolution: JSON-only; no table column and no CLI gate (02-02 task 2, 02-03 task 2).
 
-3. **Where exactly is `max_output` published?**
+3. **Where exactly is `max_output` published?** (RESOLVED)
    - What we know: SC1 requires any published value to equal `limit.output`; no second stored copy.
    - Recommendation: publish it in `explanations.<tier>` and `models.json` rows; leave the snapshot and `rank.json` with the existing nested `limit.output` only.
+   - Resolution: published as a formatter alias in `explanations.<tier>` and `models.json` rows only (02-03 task 1).
 
-4. **Extend the `--prefer` warning beyond privacy?**
+4. **Extend the `--prefer` warning beyond privacy?** (RESOLVED)
    - What we know: `_preferred_issues` reports "not found" for capability-excluded pins `[VERIFIED: cli.py:300-310]`.
    - Recommendation: add a capability-excluded reason ("excluded by capability filters" or the named gate reason). Small, improves the exact UX SC3 protects.
+   - Resolution: `excluded by capability filters` is emitted with privacy precedence (02-03 task 2).
 
-5. **Should `rank.json` gain flat capability aliases?**
+5. **Should `rank.json` gain flat capability aliases?** (RESOLVED)
    - What we know: it uses `exclude_none=True` `[VERIFIED: formatters/rank.py:84]`, so `null` vanishes; SC1 does not name `rank.json`.
    - Recommendation: no. Consumers who need tri-state read `models.json`/snapshot/`select --explain`; changing rank's serialization would be a separate contract decision.
+   - Resolution: no change to `rank.json` serialization; `models.json` uses per-field fallback instead (02-03 task 1).
 
 ## Environment Availability
 

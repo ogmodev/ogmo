@@ -58,17 +58,20 @@ Plans:
   3. The same fail-closed gates apply inside the free pool (a free pick lacking a required capability is excluded with the same named reason), and `--prefer` cannot bypass them.
   4. Catalogue values win per field: on the recorded-shape fixture where the catalogue says `supported: false` and models.dev says true for the same field, the emitted capability stays `false`; models.dev only fills fields the catalogue leaves unknown.
   5. `diff` across the milestone boundary loads the pre-capabilities snapshot additively (capabilities read as `null` → `true`/`false`) without a version rejection under the default stay-on-v4 gate outcome; snapshot payloads still validate against the active `SNAPSHOT_SCHEMA_VERSION`.
-**Plans**: 3 plans
+**Plans**: 4 plans
 
 Plans:
 **Wave 1**
-- [ ] 02-01-PLAN.md — Tracer: vision capability end-to-end (ingest → v4 snapshot → fail-closed `--require-vision` in both filter paths → explanations/settings) + tri-state and v4 boundary hardening (REQ-002, REQ-003)
+- [ ] 02-01-PLAN.md — Tracer: vision capability end-to-end (ingest → v4 snapshot → fail-closed gate in both filter paths) + tri-state and v4 boundary hardening (REQ-002, REQ-003)
 
 **Wave 2** *(blocked on Wave 1)*
-- [ ] 02-02-PLAN.md — `tool_calling`/`reasoning` gates, `structured_output` JSON-only, SC4 merge precedence, free-pool and `--prefer` regressions (REQ-002, REQ-003)
+- [ ] 02-02-PLAN.md — All three `--require-*` gates, CLI flags, explanations/settings keys, `structured_output` JSON-only, SC4 merge precedence, free-pool and `--prefer` regressions (REQ-002, REQ-003)
 
 **Wave 3** *(blocked on Wave 2)*
-- [ ] 02-03-PLAN.md — `max_output` alias, null-preserving explanations/models.json, diff fields, `--explain` columns, `--prefer` warning, docs and phase gate (REQ-002, REQ-003)
+- [ ] 02-03-PLAN.md — `max_output` alias, null-preserving explanations/models.json, diff fields, `--explain` columns, `--prefer` warning (REQ-002, REQ-003)
+
+**Wave 4** *(blocked on Wave 3)*
+- [ ] 02-04-PLAN.md — Capability contract docs and final phase gate (pytest, ruff check, ruff format) (REQ-002, REQ-003)
 
 ### Phase 3: Status / Health End-to-End
 **Goal**: Consumers see orthogonal, non-scoring `health` metadata for monitored models and an honest `unknown` for everything else, can opt in to excluding outage/degraded models, and a status outage can never break selection, ranking, or exit codes. May overlap Phase 2 implementation once both rest on the Phase 1 baseline and the Phase 2 discuss gate has recorded the snapshot/health-storage decisions — those recorded decisions, not completion of all Phase 2 work, are the entry condition.
