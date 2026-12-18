@@ -26,6 +26,13 @@ def _model_value_cells(m: NormalizedModel) -> list[str]:
     ]
 
 
+def format_capability(value: bool | None) -> str:
+    """Render a tri-state capability as yes / no / ? (unknown is never 'no')."""
+    if value is None:
+        return "?"
+    return "yes" if value else "no"
+
+
 def _requests_cell(m: NormalizedModel) -> str:
     est = m.request_estimate
     if est is None:

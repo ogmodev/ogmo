@@ -1059,6 +1059,29 @@ def test_prefer_full_id_unknown_or_skipped_warns(snap_path, capsys):
     assert json.loads(out)["tiers"]["heavy"] != "opencode-go/alpha-flash"
 
 
+def test_prefer_capability_excluded_warns_named_reason(tmp_path, capsys):
+    pinned = make_model("no-vision", aa_iq=95.0, output=1.0, monthly_allowance=50.0)
+    capable = make_model("has-vision", aa_iq=60.0, output=1.0, monthly_allowance=50.0, vision=True)
+    path = write_snapshot(tmp_path / "prefer-gate.json", [pinned, capable])
+
+    out, err = run_cli_capture(
+        capsys,
+        "select",
+        "--plan",
+        "go",
+        "--snapshot",
+        str(path),
+        "--format",
+        "json",
+        "--require-vision",
+        "--prefer",
+        f"heavy={pinned.id}",
+    )
+    assert "excluded by capability filters" in err
+    assert "not found" not in err
+    assert json.loads(out)["tiers"]["heavy"] == capable.full_id
+
+
 def test_prefer_pin_excluded_by_cost_or_deprecated_warns(snap_path, capsys):
     out, err = run_cli_capture(
         capsys,

@@ -22,6 +22,7 @@ from opencode_go_model_optimizer.formatters.table import (
     _model_map,
     _model_value_cells,
     _next_change,
+    format_capability,
     render_table,
 )
 from opencode_go_model_optimizer.ingest.models import DEFAULT_PLAN, NormalizedModel
@@ -388,7 +389,7 @@ def _select_table_headers(*, plan: str | None, explain: bool, show_mult: bool) -
         ]
     )
     if explain:
-        headers.extend(["IQ", "BPE", "Burn %", "Turn Cost"])
+        headers.extend(["IQ", "BPE", "Burn %", "Turn Cost", "Vision", "Tools", "Reasoning"])
         if show_mult:
             headers.append("Price x")
     return headers
@@ -417,6 +418,9 @@ def _select_table_row(
                 format_float(m.bpe, 3),
                 format_burn(burn_val),
                 format_turn_cost(turn_cost),
+                format_capability(m.vision),
+                format_capability(m.tool_calling),
+                format_capability(m.reasoning),
             ]
         )
         if show_mult:

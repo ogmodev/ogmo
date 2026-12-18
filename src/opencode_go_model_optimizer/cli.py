@@ -20,7 +20,11 @@ from opencode_go_model_optimizer.cli_parser import (
     TIERS as _TIERS,
 )
 from opencode_go_model_optimizer.cli_parser import _split_prefer_item, parse_args
-from opencode_go_model_optimizer.engine.criteria import SelectionCriteria, passes_privacy
+from opencode_go_model_optimizer.engine.criteria import (
+    SelectionCriteria,
+    capability_reasons,
+    passes_privacy,
+)
 from opencode_go_model_optimizer.engine.diff import diff_snapshots
 from opencode_go_model_optimizer.engine.pareto import PROFILE_SPECS
 from opencode_go_model_optimizer.engine.tiers import (
@@ -306,10 +310,18 @@ def _preferred_issues(
     privacy_excluded = {
         ref for m in models if not passes_privacy(m, criteria) for ref in (m.id, m.full_id)
     }
+    capability_excluded = {
+        ref for m in models if capability_reasons(m, criteria) for ref in (m.id, m.full_id)
+    }
     issues: list[tuple[str, str, str]] = []
     for tier, model_id in criteria.preferred_tiers.items():
         if model_id not in candidate_ids:
-            reason = "excluded by privacy filters" if model_id in privacy_excluded else "not found"
+            if model_id in privacy_excluded:
+                reason = "excluded by privacy filters"
+            elif model_id in capability_excluded:
+                reason = "excluded by capability filters"
+            else:
+                reason = "not found"
             issues.append((tier, model_id, reason))
     return issues
 

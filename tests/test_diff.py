@@ -1,10 +1,13 @@
 """Tests for snapshot drift diffing."""
 
+import json
+
 import pytest
 
 from opencode_go_model_optimizer.engine.diff import diff_snapshots
 from opencode_go_model_optimizer.engine.tiers import BenchmarksUnavailableError
 from opencode_go_model_optimizer.ingest.models import NormalizedModel, Snapshot
+from opencode_go_model_optimizer.ingest.snapshot import load_snapshot, save_snapshot
 from tests.factories import attach_general_mix_estimates, make_model, make_snapshot
 
 
@@ -204,6 +207,38 @@ def test_capability_changes_detected_and_rendered():
 
     same = diff_snapshots(_snapshot("a", [old]), _snapshot("b", [old]))
     assert same.capability_changes == {}
+
+
+def test_diff_reports_capability_change_across_milestone_boundary(tmp_path):
+    fields = {
+        "name": "Boundary Model",
+        "context": 1000,
+        "max_output": 100,
+        "input": 1.0,
+        "output": 2.0,
+        "monthly_allowance": 15.0,
+        "aa_iq": 50.0,
+        "aa_engineering": 45.0,
+    }
+    old_path = tmp_path / "old.json"
+    save_snapshot(_snapshot("2026-01-01T00:00:00Z", [make_model("boundary", **fields)]), old_path)
+    # Simulate a pre-capability v4 payload: drop the additive keys entirely.
+    payload = json.loads(old_path.read_text(encoding="utf-8"))
+    for model in payload["models"]:
+        for key in ("vision", "tool_calling", "reasoning", "structured_output"):
+            model.pop(key, None)
+    old_path.write_text(json.dumps(payload), encoding="utf-8")
+    old_snap = load_snapshot(old_path)  # must not reject the older v4 payload
+
+    new_snap = _snapshot(
+        "2026-02-01T00:00:00Z",
+        [make_model("boundary", **fields, vision=True, tool_calling=False)],
+    )
+    diff = diff_snapshots(old_snap, new_snap, plan="go")
+
+    assert diff.capability_changes["boundary"]["vision"] == (None, True)
+    assert diff.capability_changes["boundary"]["tool_calling"] == (None, False)
+    assert "reasoning" not in diff.capability_changes["boundary"]
 
 
 def test_diff_snapshots_requires_eligible_paid_benchmarks():

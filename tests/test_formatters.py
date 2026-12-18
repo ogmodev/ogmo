@@ -573,6 +573,29 @@ def test_explain_tiers_all_tiers_have_keys():
         assert expected <= set(expl[tier])
 
 
+def test_select_table_capability_columns():
+    unknown = make_model("cap-unknown")
+    unsupported = make_model("cap-no", vision=False)
+    table = format_select_table(
+        {"heavy": unknown.full_id, "light": unsupported.full_id},
+        [unknown, unsupported],
+        explain=True,
+    )
+
+    table_lines = [line for line in table.splitlines() if line.startswith("|")]
+    headers = [cell.strip() for cell in table_lines[0].strip("|").split("|")]
+    for name in ("Vision", "Tools", "Reasoning"):
+        assert name in headers
+    vision_col = headers.index("Vision")
+
+    by_id = {}
+    for line in table_lines[1:]:
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        by_id[cells[1]] = cells
+    assert by_id[unknown.full_id][vision_col] == "?"
+    assert by_id[unsupported.full_id][vision_col] == "no"
+
+
 def _sample_diff() -> SnapshotDiff:
     return SnapshotDiff(
         generated_at="2026-02-01T00:00:05Z",
@@ -746,11 +769,12 @@ def test_format_select_table_explain_multiplier_and_missing_padding():
     table = format_select_table(tiers, [m1, m2], plan="go", explain=True, criteria=criteria)
 
     data_rows = [line for line in table.splitlines() if line.startswith("| ")]
-    # Header + 4 tier rows, every row has 11 pipe-separated columns (12 pipes)
+    # Header + 4 tier rows, every row has 14 pipe-separated columns (15 pipes)
     assert len(data_rows) == 5
     for line in data_rows:
-        assert line.count("|") == 12
-    assert "Price x" in data_rows[0]
+        assert line.count("|") == 15
+    for header in ("Vision", "Tools", "Reasoning", "Price x"):
+        assert header in data_rows[0]
     assert "x1 (-> x2 @ 2026-12-01T00:00:00Z)" in data_rows[1]
     assert "| light" in data_rows[3] and "opencode-go/missing" in data_rows[3]
     assert "| free" in data_rows[4] and "| None " in data_rows[4]

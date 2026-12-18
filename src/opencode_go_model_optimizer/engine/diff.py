@@ -25,7 +25,17 @@ PRICING_FIELDS = (
     "requests_per_month",
 )
 
-CAPABILITY_FIELDS = ("context", "max_output", "aa_iq", "aa_engineering", "speed_tps")
+CAPABILITY_FIELDS = (
+    "context",
+    "max_output",
+    "aa_iq",
+    "aa_engineering",
+    "speed_tps",
+    "vision",
+    "tool_calling",
+    "reasoning",
+    "structured_output",
+)
 
 PRIVACY_FIELDS = (
     "trains_on_data",
@@ -111,6 +121,10 @@ def _capabilities(m: NormalizedModel) -> dict[str, Any]:
         "aa_iq": m.aa_iq,
         "aa_engineering": m.aa_engineering,
         "speed_tps": m.speed_tps,
+        "vision": m.vision,
+        "tool_calling": m.tool_calling,
+        "reasoning": m.reasoning,
+        "structured_output": m.structured_output,
     }
 
 
