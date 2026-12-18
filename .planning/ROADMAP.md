@@ -20,7 +20,7 @@ Binding invariants for the whole milestone:
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Baseline — Live Contracts & Repo Relocation** - Scheduled live tests hardened and every URL moved to `ogmodev/ogmo`, with last-good publishes preserved on failure
+- [x] **Phase 1: Baseline — Live Contracts & Repo Relocation** - Scheduled live tests hardened and every URL moved to `ogmodev/ogmo`, with last-good publishes preserved on failure (completed 2026-12-18)
 - [ ] **Phase 2: Capabilities End-to-End** - Tri-state model capabilities everywhere, with fail-closed `--require-*` gates
 - [ ] **Phase 3: Status / Health End-to-End** - Orthogonal non-scoring `health` metadata from the canonical status feed, with opt-in outage/degraded filters
 - [ ] **Phase 4: Token Profiles & requests_per_week** - Named `--token-profile` presets plus weekly headroom counts, Pareto ranking untouched
@@ -38,7 +38,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   2. A transient AA outage still exits `4` and is handled neutrally (dedicated neutral PR check, not a real failure), while a real failure exits `1`; in both cases the previously published `select.json` remains the served/deployable artifact — no failed run replaces the last-good deploy.
   3. Relocation verified-and-closed (bulk landed on main via PR #109, `826ba81`): canonical published URLs in `README.md` and `docs/` consumer examples are `https://ogmo.dev/ogmo/…` (the `<owner>.github.io/<repo>` form appears only as a fork/dynamic template), a grep for `dbensmith` over tracked `README.md`/`docs/`/`scripts/` surfaces returns zero hits, and Pages deploy plus origin-derived fixture refresh (`scripts/refresh_test_fixtures.py`, no hardcoded `SNAPSHOT_URL`) succeed from the new origin. The Python package, CLI name, and `opencode_go_model_optimizer` module path are unchanged.
   4. Baseline JSON invariants hold before any later phase adds fields: `select.json` still carries `schema_version: 1`, paid-tier picks on the fixture snapshot are unchanged from the pre-v0.2 baseline (Pareto-only ranking), and no new runtime dependency appears in `pyproject.toml`.
-**Plans**: 3/3 plans executed
+**Plans**: 3/3 plans complete
 
 Plans:
 **Wave 1**
@@ -113,7 +113,7 @@ One sanctioned overlap: Phase 3 may run in parallel with Phase 2 after the Phase
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Baseline — Live Contracts & Repo Relocation | 3/3 | In Progress | - |
+| 1. Baseline — Live Contracts & Repo Relocation | 3/3 | Complete    | 2026-12-18 |
 | 2. Capabilities End-to-End | 0/TBD | Not started | - |
 | 3. Status / Health End-to-End | 0/TBD | Not started | - |
 | 4. Token Profiles & requests_per_week | 0/TBD | Not started | - |

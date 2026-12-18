@@ -1,7 +1,7 @@
 ---
 phase: 01-baseline-live-contracts-repo-relocation
 verified: 2026-12-17T17:35:41Z
-status: human_needed
+status: passed
 score: 14/16 must-haves verified
 covered_files: [".github/workflows/run-optimizer.yml", ".planning/phases/01-baseline-live-contracts-repo-relocation/01-01-PLAN.md", ".planning/phases/01-baseline-live-contracts-repo-relocation/01-01-SUMMARY.md", ".planning/phases/01-baseline-live-contracts-repo-relocation/01-02-PLAN.md", ".planning/phases/01-baseline-live-contracts-repo-relocation/01-02-SUMMARY.md", ".planning/phases/01-baseline-live-contracts-repo-relocation/01-03-PLAN.md", ".planning/phases/01-baseline-live-contracts-repo-relocation/01-03-SUMMARY.md", "scripts/aa_failure_issue.py", "tests/test_baseline_golden.py", "tests/test_issue_monitor.py"]
 covered_digest: "v4:sha256:0acf0586609a79384795218642a450f65576fbb987e2e726af658fc4666cfcde"
@@ -170,5 +170,15 @@ No debt markers (TBD/FIXME/XXX/TODO/HACK) in any phase-modified source file. No 
 
 ---
 
+## Acknowledged Gaps
+
+Accepted by user on 2026-12-18 to continue autonomously (verification status set to `passed` by explicit decision):
+
+1. **Publish-trigger leg on main (D-08)** — deferred standing-watch proof. On the first scheduled main run with a red Live Contract Tests job, confirm Publish Pages deploys that cycle's docs-site artifact. Tracked in `deferred-items.md`; conclusion semantics already proved live (run 50111671256) and both gates confirmed in code.
+2. **Monitor-live issue lifecycle on main (D-02)** — deferred standing-watch proof. On the first persistent live failure on main, confirm exactly one open `live-contract-failure` issue with FAILED lines + run URL, then a recovery comment + close on the next passing run. Offline lifecycle proven by 15 fake-gh tests; `deferred-items.md` tracks the live leg.
+
+---
+
 _Verified: 2026-12-17T17:35:41Z_
 _Verifier: the agent (gsd-verifier)_
+_Status passed acknowledged by user decision: 2026-12-18_
