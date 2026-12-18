@@ -883,6 +883,46 @@ def test_merge_catalogue_metadata_models_dev_backfill():
     assert existing.limit.output == 2000
 
 
+def test_merge_capabilities_catalogue_wins_over_models_dev():
+    catalogue_models = parse_catalogue_http(
+        [
+            {
+                "id": "conflict",
+                "capabilities": {
+                    "tools": {"supported": False},
+                    "reasoning": {"supported": True},
+                },
+                "modalities": {"input": ["text"]},
+            },
+            {"id": "dev-only"},
+        ]
+    )
+    models_dev = parse_models_dev(
+        {
+            "opencode-go": {
+                "models": {
+                    "conflict": {
+                        "tool_call": True,
+                        "reasoning": False,
+                        "attachment": True,
+                        "modalities": {"input": ["text", "image"]},
+                    },
+                    "dev-only": {"tool_call": True},
+                }
+            }
+        }
+    )
+
+    merged = {
+        m.id: m for m in merge_catalogue_metadata(catalogue_models, models_dev_metadata=models_dev)
+    }
+    conflict = merged["conflict"]
+    assert conflict.tool_calling is False
+    assert conflict.reasoning is True
+    assert conflict.vision is False
+    assert merged["dev-only"].tool_calling is True
+
+
 def test_fetch_aa_benchmarks_robust_parsing():
     api_response = {
         "data": [
