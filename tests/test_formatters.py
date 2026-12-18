@@ -537,6 +537,20 @@ def test_explain_tiers_capability_keys():
     assert expl["light"]["structured_output"] is None
 
 
+def test_explain_tiers_structured_output_key():
+    selected = make_model("so-true", structured_output=True)
+    unknown = make_model("so-none")
+    expl = explain_tiers(
+        {"heavy": selected.full_id, "light": unknown.full_id, "free": ""},
+        [selected, unknown],
+    )
+
+    assert all("structured_output" in entry for entry in expl.values())
+    assert expl["heavy"]["structured_output"] is True
+    assert expl["light"]["structured_output"] is None
+    assert expl["free"]["structured_output"] is None
+
+
 def _sample_diff() -> SnapshotDiff:
     return SnapshotDiff(
         generated_at="2026-02-01T00:00:05Z",

@@ -229,6 +229,33 @@ def test_snapshot_lifecycle_capability_values_roundtrip(tmp_path):
     assert loaded.structured_output is None
 
 
+def test_structured_output_absent_is_null():
+    catalogue = {
+        m.id: m
+        for m in parse_catalogue_http(
+            [
+                {"id": "cat-absent"},
+                {"id": "cat-false", "capabilities": {"structured_output": {"supported": False}}},
+            ]
+        )
+    }
+    assert catalogue["cat-absent"].structured_output is None
+    assert catalogue["cat-false"].structured_output is False
+
+    assert _extract_metadata({}).get("structured_output") is None
+    assert _extract_metadata({"structured_output": True})["structured_output"] is True
+    for malformed in (1, "true"):
+        assert _extract_metadata({"structured_output": malformed}).get("structured_output") is None
+
+    filled = make_model("filled")
+    merge_catalogue_metadata([filled], models_dev_metadata={"filled": {"structured_output": True}})
+    assert filled.structured_output is True
+
+    kept = make_model("kept", structured_output=False)
+    merge_catalogue_metadata([kept], models_dev_metadata={"kept": {"structured_output": True}})
+    assert kept.structured_output is False
+
+
 def test_extract_token_cost_and_model_limit_edge_cases():
     # Non-dict inputs
     assert _extract_token_cost(None) == TokenCost()
