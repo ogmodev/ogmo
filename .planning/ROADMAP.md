@@ -58,11 +58,11 @@ Plans:
   3. The same fail-closed gates apply inside the free pool (a free pick lacking a required capability is excluded with the same named reason), and `--prefer` cannot bypass them.
   4. Catalogue values win per field: on the recorded-shape fixture where the catalogue says `supported: false` and models.dev says true for the same field, the emitted capability stays `false`; models.dev only fills fields the catalogue leaves unknown.
   5. `diff` across the milestone boundary loads the pre-capabilities snapshot additively (capabilities read as `null` → `true`/`false`) without a version rejection under the default stay-on-v4 gate outcome; snapshot payloads still validate against the active `SNAPSHOT_SCHEMA_VERSION`.
-**Plans**: 4 plans
+**Plans**: 1/4 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 02-01-PLAN.md — Tracer: vision capability end-to-end (ingest → v4 snapshot → fail-closed gate in both filter paths) + tri-state and v4 boundary hardening (REQ-002, REQ-003)
+- [x] 02-01-PLAN.md — Tracer: vision capability end-to-end (ingest → v4 snapshot → fail-closed gate in both filter paths) + tri-state and v4 boundary hardening (REQ-002, REQ-003)
 
 **Wave 2** *(blocked on Wave 1)*
 - [ ] 02-02-PLAN.md — All three `--require-*` gates, CLI flags, explanations/settings keys, `structured_output` JSON-only, SC4 merge precedence, free-pool and `--prefer` regressions (REQ-002, REQ-003)
@@ -127,7 +127,7 @@ One sanctioned overlap: Phase 3 may run in parallel with Phase 2 after the Phase
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Baseline — Live Contracts & Repo Relocation | 3/3 | Complete    | 2026-12-18 |
-| 2. Capabilities End-to-End | 0/3 | Not started | - |
+| 2. Capabilities End-to-End | 1/4 | In Progress | - |
 | 3. Status / Health End-to-End | 0/TBD | Not started | - |
 | 4. Token Profiles & requests_per_week | 0/TBD | Not started | - |
 | 5. Free-Matrix ZDR Fields & Consumer Recipes | 0/TBD | Not started | - |
