@@ -392,6 +392,55 @@ def test_data_page_finds_models_only_in_snapshot(
     assert by_id["opencode-go/solo"]["status"] == "eligible"
 
 
+def test_models_rows_carry_capabilities() -> None:
+    """Nulls dropped by rank.json survive in models.json rows; max_output aliases limit.output."""
+    from optimizer_issue.common import build_models_rows
+
+    select_payload = {
+        "tiers": {"heavy": "opencode-go/model-a"},
+        "explanations": {
+            "heavy": {
+                "model_id": "opencode-go/model-a",
+                "name": "Model A",
+                "vision": None,
+                "tool_calling": True,
+                "reasoning": None,
+                "structured_output": None,
+                "max_output": 2048,
+            }
+        },
+        "excluded": [{"model_id": "opencode-go/model-b", "reasons": ["status is 'deprecated'"]}],
+    }
+    rank_models = [
+        {"full_id": "opencode-go/model-a", "name": "Model A", "tool_calling": True},
+        {"full_id": "opencode-go/model-b", "name": "Model B"},
+    ]
+    snapshot_payload = {
+        "models": [
+            {
+                "id": "model-a",
+                "name": "Model A",
+                "vision": None,
+                "limit": {"context": 1000, "output": 4096},
+            },
+            {"id": "model-b", "name": "Model B", "limit": {"context": 1000, "output": 512}},
+        ]
+    }
+
+    rows = build_models_rows(select_payload, rank_models, snapshot_payload)
+
+    assert len(rows) == 2
+    capability_keys = {"vision", "tool_calling", "reasoning", "structured_output", "max_output"}
+    for row in rows:
+        assert capability_keys <= set(row)
+    by_id = {row["model_id"]: row for row in rows}
+    row_a = by_id["opencode-go/model-a"]
+    assert row_a["vision"] is None
+    assert row_a["tool_calling"] is True
+    assert row_a["max_output"] == 4096
+    assert by_id["opencode-go/model-b"]["max_output"] == 512
+
+
 def test_optimizer_output_comment_success_and_failure(tmp_path: Path) -> None:
     payload = _select_payload()
     ok = _MOD.render_optimizer_output_comment(select_payload=payload, status=0, sha="deadbeef")

@@ -514,6 +514,34 @@ def _snapshot_models(snapshot_payload: dict[str, Any] | None) -> dict[str, dict[
     return {_model_id(m): m for m in models if _model_id(m)}
 
 
+_CAPABILITY_KEYS = ("vision", "tool_calling", "reasoning", "structured_output")
+
+
+def _capability_row(*sources: dict[str, Any]) -> dict[str, Any]:
+    """Project capability keys across ordered sources, always emitting every key.
+
+    Each capability takes the first non-None value in source order (snapshot,
+    rank, explanation), so a null that ``rank.json`` dropped survives. The
+    ``max_output`` alias prefers each source's ``max_output`` then its nested
+    ``limit.output``.
+    """
+    row: dict[str, Any] = {
+        key: next((s.get(key) for s in sources if s.get(key) is not None), None)
+        for key in _CAPABILITY_KEYS
+    }
+    row["max_output"] = None
+    for source in sources:
+        limit = source.get("limit")
+        for value in (
+            source.get("max_output"),
+            limit.get("output") if isinstance(limit, dict) else None,
+        ):
+            if value is not None:
+                row["max_output"] = value
+                return row
+    return row
+
+
 def _eligible_reason(
     model_id: str,
     rank_by_id: dict[str, dict[str, Any]],
@@ -583,17 +611,17 @@ def build_models_rows(
         else:
             status = "eligible"
             reason = _eligible_reason(model_id, rank_by_id, set(selected))
-        rows.append(
-            {
-                "model_id": model_id,
-                "name": rank_row.get("name") or ex.get("name") or snap_row.get("name") or "",
-                "status": status,
-                "tiers": selected.get(model_id, []),
-                "aa_ranking": bool(_has_benchmarks(aa)) if aa else None,
-                "rank": rank_row.get("rank"),
-                "reason": reason,
-            }
-        )
+        row = {
+            "model_id": model_id,
+            "name": rank_row.get("name") or ex.get("name") or snap_row.get("name") or "",
+            "status": status,
+            "tiers": selected.get(model_id, []),
+            "aa_ranking": bool(_has_benchmarks(aa)) if aa else None,
+            "rank": rank_row.get("rank"),
+            "reason": reason,
+        }
+        row.update(_capability_row(snap_row, rank_row, ex))
+        rows.append(row)
     return rows
 
 

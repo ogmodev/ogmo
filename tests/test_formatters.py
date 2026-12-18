@@ -40,6 +40,7 @@ from opencode_go_model_optimizer.formatters.select import (
 )
 from opencode_go_model_optimizer.formatters.table import _append_column, render_table
 from opencode_go_model_optimizer.ingest.models import (
+    NormalizedModel,
     PriceMultiplier,
     Privacy,
     RequestEstimate,
@@ -549,6 +550,27 @@ def test_explain_tiers_structured_output_key():
     assert expl["heavy"]["structured_output"] is True
     assert expl["light"]["structured_output"] is None
     assert expl["free"]["structured_output"] is None
+
+
+def test_explain_tiers_max_output_alias():
+    m = make_model("mo-1", max_output=8192)
+    expl = explain_tiers({"heavy": m.full_id, "light": ""}, [m])
+
+    for tier in ("heavy", "light"):
+        assert "max_output" in expl[tier]
+    assert expl["heavy"]["max_output"] == m.limit.output
+    assert expl["light"]["max_output"] is None
+    # The alias has no stored twin on the model.
+    assert "max_output" not in NormalizedModel.model_fields
+
+
+def test_explain_tiers_all_tiers_have_keys():
+    m = make_model("all-keys", vision=True)
+    expl = explain_tiers({"heavy": m.full_id, "light": ""}, [m])
+
+    expected = {"vision", "tool_calling", "reasoning", "structured_output", "max_output"}
+    for tier in ("heavy", "light"):
+        assert expected <= set(expl[tier])
 
 
 def _sample_diff() -> SnapshotDiff:
