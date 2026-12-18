@@ -144,6 +144,21 @@ def test_parse_catalogue_http_uses_opencode_go_provider_not_owned_by():
     assert models[0].full_id == "opencode-go/theta-pro"
 
 
+def test_catalogue_capabilities_extraction():
+    items = [
+        {"id": "vision-model", "modalities": {"input": ["text", "image/jpeg"]}},
+        {"id": "text-model", "modalities": {"input": ["text"]}},
+        {"id": "unknown-model"},
+        {"id": "tools-off", "capabilities": {"tools": {"supported": False}}},
+    ]
+    models = {m.id: m for m in parse_catalogue_http(items)}
+
+    assert models["vision-model"].vision is True
+    assert models["text-model"].vision is False
+    assert models["unknown-model"].vision is None
+    assert models["tools-off"].tool_calling is False
+
+
 def test_snapshot_lifecycle(tmp_path):
     models = parse_catalogue_http(CATALOGUE_HTTP_DATA)
     snap = create_snapshot(models, privacy=parse_privacy(MDX_TEXT))
@@ -714,6 +729,25 @@ def test_extract_metadata_edge_cases():
     assert _extract_metadata({"release_date": "2026-05-01", "limit": {"context": 0}}) == {
         "release_date": "2026-05-01"
     }
+
+
+def test_models_dev_capabilities_extraction():
+    metadata = _extract_metadata(
+        {
+            "tool_call": True,
+            "reasoning": {"supported": False},
+            "modalities": {"input": ["text", "image"]},
+        }
+    )
+
+    assert metadata["tool_calling"] is True
+    assert metadata["reasoning"] is False
+    assert metadata["vision"] is True
+    assert metadata.get("structured_output") is None
+
+    flat = _extract_metadata({"tool_call": False, "structured_output": True})
+    assert flat["tool_calling"] is False
+    assert flat["structured_output"] is True
 
 
 def test_fetch_models_dev_success_and_failure():

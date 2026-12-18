@@ -26,6 +26,7 @@ class SelectionCriteria:
     allow_free_training: bool = False
     max_retention_days: int | None = None
     require_zdr: bool = False
+    require_vision: bool = False
     min_context: int = 0
     min_output: int = 0
     max_output_cost: float | None = None
@@ -77,6 +78,20 @@ def passes_privacy(m: NormalizedModel, c: SelectionCriteria) -> bool:
     return privacy_reason(m, c) is None
 
 
+_CAPABILITY_GATES: tuple[tuple[str, str, str], ...] = (
+    ("vision", "require_vision", "vision capability not proven (--require-vision)"),
+)
+
+
+def capability_reasons(m: NormalizedModel, c: SelectionCriteria) -> list[str]:
+    """Named reasons for each required capability this model does not prove."""
+    return [
+        reason
+        for field, flag, reason in _CAPABILITY_GATES
+        if getattr(c, flag) and getattr(m, field) is not True
+    ]
+
+
 def is_eligible_free(m: NormalizedModel, plan: str = DEFAULT_PLAN) -> bool:
     """Return whether published prices and allowances put a model in the free pool."""
     return classify_catalog_model(m, plan)[0] == "free"
@@ -90,6 +105,9 @@ def exclusion_reasons(m: NormalizedModel, c: SelectionCriteria) -> list[str]:
     privacy = privacy_reason(m, c)
     if privacy is not None:
         return [privacy]
+    capabilities = capability_reasons(m, c)
+    if capabilities:
+        return capabilities
     if kind == "free":
         return []
     return (

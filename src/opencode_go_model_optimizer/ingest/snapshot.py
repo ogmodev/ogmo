@@ -96,6 +96,17 @@ def _lookup_named_row(
     return None
 
 
+CAPABILITY_FIELDS = ("vision", "tool_calling", "reasoning", "structured_output")
+
+
+def _merge_capabilities(m: NormalizedModel, metadata: dict[str, Any]) -> None:
+    """Fill only unknown capability fields; the catalogue is authoritative."""
+    for field in CAPABILITY_FIELDS:
+        value = metadata.get(field)
+        if getattr(m, field) is None and value is not None:
+            setattr(m, field, value)
+
+
 def merge_catalogue_metadata(
     models: list[NormalizedModel],
     aa_benchmarks: dict[str, dict[str, Any]] | None = None,
@@ -119,6 +130,7 @@ def merge_catalogue_metadata(
                 m.limit.context = int(metadata["context"])
             if m.limit.output == 0 and metadata.get("output"):
                 m.limit.output = int(metadata["output"])
+            _merge_capabilities(m, metadata)
 
         bench = lookup_aa_benchmark(m, benchmarks)
         if bench:
@@ -323,7 +335,7 @@ def _validate_snapshot_payload(payload: Any) -> Snapshot:
         raise ValueError("snapshot models must be a list; re-run fetch")
     # Privacy and multipliers can be absent from live data; every other model field is
     # part of the current schema and must be present in a published snapshot.
-    optional = frozenset({"privacy", "multipliers"})
+    optional = frozenset({"privacy", "multipliers", *CAPABILITY_FIELDS})
     model_fields = tuple(NormalizedModel.model_fields)
     for index, model in enumerate(models):
         if not isinstance(model, dict):

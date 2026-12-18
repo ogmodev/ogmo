@@ -111,6 +111,35 @@ def _extract_go_privacy(go_raw: Any) -> Privacy | None:
     )
 
 
+def _supported(raw: Any) -> bool | None:
+    """Read a capability flag that is a bool or a {"supported": bool} object."""
+    if isinstance(raw, dict):
+        raw = raw.get("supported")
+    return raw if type(raw) is bool else None
+
+
+def _image_input(modalities: Any) -> bool | None:
+    """True/False when input modalities are published; None when they are not."""
+    inputs = modalities.get("input") if isinstance(modalities, dict) else None
+    if not isinstance(inputs, list):
+        return None
+    return any(
+        isinstance(token, str) and token.strip().lower().startswith("image") for token in inputs
+    )
+
+
+def _extract_capabilities(d: dict[str, Any]) -> dict[str, bool | None]:
+    """Extract the four normalized capability flags from a catalogue item."""
+    caps = d.get("capabilities")
+    caps = caps if isinstance(caps, dict) else {}
+    return {
+        "vision": _image_input(d.get("modalities")),
+        "tool_calling": _supported(caps.get("tools")),
+        "reasoning": _supported(caps.get("reasoning")),
+        "structured_output": _supported(caps.get("structured_output")),
+    }
+
+
 def _round_sig(value: float) -> float:
     """Round to three significant digits, matching the console's request estimates."""
     if not math.isfinite(value) or value <= 0:
@@ -199,6 +228,7 @@ def model_from_dict(d: dict[str, Any], profiles: RequestProfiles | None = None) 
         multipliers=_extract_multipliers(d.get("cost")),
         privacy=_extract_go_privacy(go_raw),
         request_estimates=estimate_requests(model_id, cost, plan_allowances, profiles),
+        **_extract_capabilities(d),
     )
 
 

@@ -13,6 +13,13 @@ MODELS_DEV_URL = "https://models.dev/api.json"
 MODELS_DEV_PROVIDER = PROVIDER_ID
 
 
+def _tri_state_bool(raw: Any) -> bool | None:
+    """Read a tri-state flag: a bool or {"supported": bool}; anything else is unknown."""
+    if isinstance(raw, dict):
+        raw = raw.get("supported")
+    return raw if type(raw) is bool else None
+
+
 def _extract_metadata(entry: dict[str, Any]) -> dict[str, Any]:
     """Extract the metadata fields this optimizer can backfill from a models.dev entry."""
     metadata: dict[str, Any] = {}
@@ -30,6 +37,22 @@ def _extract_metadata(entry: dict[str, Any]) -> dict[str, Any]:
         parsed_output = positive_int(output) if isinstance(output, (int, float)) else 0
         if parsed_output > 0:
             metadata["output"] = parsed_output
+
+    # `attachment` means any non-text modality, so it is never a vision signal.
+    modalities = entry.get("modalities")
+    if isinstance(modalities, dict) and isinstance(modalities.get("input"), list):
+        metadata["vision"] = any(
+            isinstance(token, str) and token.strip().lower().startswith("image")
+            for token in modalities["input"]
+        )
+    for field, key in (
+        ("tool_calling", "tool_call"),
+        ("reasoning", "reasoning"),
+        ("structured_output", "structured_output"),
+    ):
+        value = _tri_state_bool(entry.get(key))
+        if value is not None:
+            metadata[field] = value
     return metadata
 
 

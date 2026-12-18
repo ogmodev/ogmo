@@ -102,6 +102,12 @@ class NormalizedModel(BaseModel):
     aa_categories: dict[str, float] = Field(default_factory=dict)
     speed_tps: float | None = None
 
+    # Tri-state capabilities from upstream: None = not published (never coerced to False).
+    vision: bool | None = None
+    tool_calling: bool | None = None
+    reasoning: bool | None = None
+    structured_output: bool | None = None
+
     # Classification flags (derived only from published data)
     is_preview: bool = False
     is_zero_cost: bool = False

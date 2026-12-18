@@ -16,6 +16,8 @@ from opencode_go_model_optimizer.engine import (
 )
 from opencode_go_model_optimizer.engine.criteria import (
     SelectionCriteria,
+    capability_reasons,
+    exclusion_reasons,
     has_benchmark_data,
     is_eligible_free,
 )
@@ -285,6 +287,44 @@ def test_pareto_exclusions_use_benchmark_eligibility():
             "reasons": ["no Artificial Analysis benchmark for Pareto paid tiers"],
         }
     ]
+
+
+def test_capability_gate_matrix():
+    reason = "vision capability not proven (--require-vision)"
+    vision_true = make_model(
+        "vision-true", aa_iq=90.0, output=1.0, monthly_allowance=50.0, vision=True
+    )
+    vision_false = make_model(
+        "vision-false", aa_iq=80.0, output=1.0, monthly_allowance=50.0, vision=False
+    )
+    vision_none = make_model(
+        "vision-none", aa_iq=70.0, output=1.0, monthly_allowance=50.0, vision=None
+    )
+    vision_missing = make_model("vision-missing", aa_iq=60.0, output=1.0, monthly_allowance=50.0)
+    free_ok = make_model("free-ok", vision=True, release_date="2026-12-01")
+    free_blocked = make_model("free-blocked", vision=False, release_date="2026-12-09")
+    models = [vision_true, vision_false, vision_none, vision_missing, free_ok, free_blocked]
+
+    criteria = SelectionCriteria(require_vision=True)
+    for blocked in (vision_false, vision_none, vision_missing, free_blocked):
+        assert capability_reasons(blocked, criteria) == [reason]
+        assert exclusion_reasons(blocked, criteria) == [reason]
+    assert capability_reasons(vision_true, criteria) == []
+
+    selection = select_tiers(models, criteria)
+    assert {m.full_id for m in selection.models} == {vision_true.full_id, free_ok.full_id}
+    assert selection.primary["free"] == free_ok.full_id
+    assert {item["model_id"] for item in selection.excluded} == {
+        vision_false.full_id,
+        vision_none.full_id,
+        vision_missing.full_id,
+        free_blocked.full_id,
+    }
+    assert all(item["reasons"] == [reason] for item in selection.excluded)
+
+    baseline = select_tiers(models, SelectionCriteria())
+    assert baseline.primary["free"] == free_blocked.full_id
+    assert all(capability_reasons(m, SelectionCriteria()) == [] for m in models)
 
 
 def test_preferred_models_are_not_reported_as_excluded():
