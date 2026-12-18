@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 milestone: v0.2
 current_phase: 2
 current_phase_name: Capabilities End-to-End
-status: executing
-stopped_at: Completed 02-03-PLAN.md
-last_updated: "2026-12-18T23:41:12.195Z"
+status: verifying
+stopped_at: Completed 02-04-PLAN.md
+last_updated: "2026-12-18T23:45:14.091Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 2 execution started
-state_head: 6db121f37b61d18004758d05b516f70dacac9663
+state_head: 3ec543d73696abc2d12dd1662685adda17b27941
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 7
-  completed_plans: 6
+  completed_plans: 7
 milestone_name: Control Plane & Ecosystem Signals
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-14)
 
 Phase: 2 (Capabilities End-to-End) — EXECUTING
 Plan: 4 of 4
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-18 — Phase 2 execution started
 
 Progress: [██░░░░░░░░] 17%
@@ -61,6 +61,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 2 P1 | 3min | 2 tasks | 8 files |
 | Phase 02 P02 | 2min | 3 tasks | 9 files |
 | Phase 02 P03 | 5min | 2 tasks | 9 files |
+| Phase 02 P04 | 2min | 1 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -83,6 +84,7 @@ Recent decisions affecting current work:
 - [Phase 02]: max_output stays a formatter alias of limit.output; explain_tiers emits it and a test asserts no stored NormalizedModel field
 - [Phase 02]: models.json capabilities project per field across snapshot -> rank -> explanation because rank.json dumps with exclude_none
 - [Phase 02]: prefer warnings resolve reasons privacy first, then capability, then not found; the explain table appends Vision/Tools/Reasoning after Turn Cost
+- [Phase 02]: Capability gate docs state the tri-state rule: only a published true proves a capability, so false/null/missing fails closed; max_output is documented as a limit.output alias with no stored twin
 
 ### Pending Todos
 
@@ -102,6 +104,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-18T23:41:12.144Z
-Stopped at: Completed 02-03-PLAN.md
+Last session: 2026-12-18T23:45:14.035Z
+Stopped at: Completed 02-04-PLAN.md
 Resume file: None

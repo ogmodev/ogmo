@@ -58,7 +58,7 @@ Plans:
   3. The same fail-closed gates apply inside the free pool (a free pick lacking a required capability is excluded with the same named reason), and `--prefer` cannot bypass them.
   4. Catalogue values win per field: on the recorded-shape fixture where the catalogue says `supported: false` and models.dev says true for the same field, the emitted capability stays `false`; models.dev only fills fields the catalogue leaves unknown.
   5. `diff` across the milestone boundary loads the pre-capabilities snapshot additively (capabilities read as `null` → `true`/`false`) without a version rejection under the default stay-on-v4 gate outcome; snapshot payloads still validate against the active `SNAPSHOT_SCHEMA_VERSION`.
-**Plans**: 3/4 plans executed
+**Plans**: 4/4 plans executed
 
 Plans:
 **Wave 1**
@@ -71,7 +71,7 @@ Plans:
 - [x] 02-03-PLAN.md — `max_output` alias, null-preserving explanations/models.json, diff fields, `--explain` columns, `--prefer` warning (REQ-002, REQ-003)
 
 **Wave 4** *(blocked on Wave 3)*
-- [ ] 02-04-PLAN.md — Capability contract docs and final phase gate (pytest, ruff check, ruff format) (REQ-002, REQ-003)
+- [x] 02-04-PLAN.md — Capability contract docs and final phase gate (pytest, ruff check, ruff format) (REQ-002, REQ-003)
 
 ### Phase 3: Status / Health End-to-End
 **Goal**: Consumers see orthogonal, non-scoring `health` metadata for monitored models and an honest `unknown` for everything else, can opt in to excluding outage/degraded models, and a status outage can never break selection, ranking, or exit codes. May overlap Phase 2 implementation once both rest on the Phase 1 baseline and the Phase 2 discuss gate has recorded the snapshot/health-storage decisions — those recorded decisions, not completion of all Phase 2 work, are the entry condition.
@@ -127,7 +127,7 @@ One sanctioned overlap: Phase 3 may run in parallel with Phase 2 after the Phase
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Baseline — Live Contracts & Repo Relocation | 3/3 | Complete    | 2026-12-18 |
-| 2. Capabilities End-to-End | 3/4 | In Progress | - |
+| 2. Capabilities End-to-End | 4/4 | In Progress | - |
 | 3. Status / Health End-to-End | 0/TBD | Not started | - |
 | 4. Token Profiles & requests_per_week | 0/TBD | Not started | - |
 | 5. Free-Matrix ZDR Fields & Consumer Recipes | 0/TBD | Not started | - |

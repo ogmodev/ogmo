@@ -16,8 +16,8 @@ Research basis: `.planning/research/SUMMARY.md` (STACK/FEATURES/ARCHITECTURE/PIT
 
 ### Capabilities
 
-- [ ] **REQ-002**: Normalized tri-state model capabilities (`vision`, `tool_calling`, `reasoning`, `structured_output`) sourced from the catalogue (authoritative) and models.dev, merged without overwriting known values with unknowns; absent upstream ⇒ `null`, never coerced to `false` (vision = `image` in input modalities, not mere `attachment`); `max_output` single-sourced from existing `limit.output` (formatter alias permitted, no duplicate storage). Emitted additively in snapshots, `models.json`, and `select.json` `explanations.<tier>`; snapshot remains v4 unless the Phase 2 discuss gate explicitly overturns to v5 with migration.
-- [ ] **REQ-003**: Fail-closed CLI filters `--require-vision`, `--require-tools`, `--require-reasoning` in `engine/criteria.py` (default `False`; missing/`null` capability data fails closed when a flag is set, mirroring `--require-zdr`), wired into both filter paths (`tiers._apply_filters` and `criteria.exclusion_reasons`) with rejections recorded in `excluded[].reasons`.
+- [x] **REQ-002**: Normalized tri-state model capabilities (`vision`, `tool_calling`, `reasoning`, `structured_output`) sourced from the catalogue (authoritative) and models.dev, merged without overwriting known values with unknowns; absent upstream ⇒ `null`, never coerced to `false` (vision = `image` in input modalities, not mere `attachment`); `max_output` single-sourced from existing `limit.output` (formatter alias permitted, no duplicate storage). Emitted additively in snapshots, `models.json`, and `select.json` `explanations.<tier>`; snapshot remains v4 unless the Phase 2 discuss gate explicitly overturns to v5 with migration.
+- [x] **REQ-003**: Fail-closed CLI filters `--require-vision`, `--require-tools`, `--require-reasoning` in `engine/criteria.py` (default `False`; missing/`null` capability data fails closed when a flag is set, mirroring `--require-zdr`), wired into both filter paths (`tiers._apply_filters` and `criteria.exclusion_reasons`) with rejections recorded in `excluded[].reasons`.
 
 ### Health Status (orthogonal, non-scoring)
 
@@ -62,8 +62,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 |-------------|-------|--------|
 | REQ-001 | Phase 1 | Complete |
 | REQ-009 | Phase 1 | Complete |
-| REQ-002 | Phase 2 | Pending |
-| REQ-003 | Phase 2 | Pending |
+| REQ-002 | Phase 2 | Complete |
+| REQ-003 | Phase 2 | Complete |
 | REQ-004 | Phase 3 | Pending |
 | REQ-005 | Phase 3 | Pending |
 | REQ-006 | Phase 4 | Pending |
