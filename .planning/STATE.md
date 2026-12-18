@@ -4,16 +4,16 @@ milestone: v0.2
 current_phase: 2
 current_phase_name: Capabilities End-to-End
 status: executing
-stopped_at: Completed 02-01-PLAN.md
-last_updated: "2026-12-18T23:28:37.954Z"
+stopped_at: Completed 02-02-PLAN.md
+last_updated: "2026-12-18T23:34:48.119Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 2 execution started
-state_head: 23c13c21f7eedf68eaef696741fa4c1c0763ea98
+state_head: b417e35bc31335ddfab02cf6b7f8a2437e8f63e8
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 7
-  completed_plans: 4
+  completed_plans: 5
 milestone_name: Control Plane & Ecosystem Signals
 ---
 
@@ -27,7 +27,7 @@ See: .planning/PROJECT.md (updated 2026-12-14)
 ## Current Position
 
 Phase: 2 (Capabilities End-to-End) — EXECUTING
-Plan: 2 of 4
+Plan: 3 of 4
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 2 execution started
 
@@ -59,6 +59,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 01 P03 | 2min | 2 tasks | 1 files |
 | Phase 01 P02 | 7min | 2 tasks | 0 files |
 | Phase 2 P1 | 3min | 2 tasks | 8 files |
+| Phase 02 P02 | 2min | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -77,6 +78,7 @@ Recent decisions affecting current work:
 - [Phase 01]: Plan 01-02 PRIMARY path executed: publish-pages.yml byte-untouched (V0 dispatch 50111671256 job failure + workflow success + docs-site present); Pattern 6 fallback NOT required, re-proved by dispatches A/B on scratch/01-02-smoke
 - [Phase 01]: Monitor-live live issue legs NOT-APPLICABLE off-main (ref guard refs/heads/main): dispatches A/B/C (50113098864, 50113317860, 50113617171) skipped with 0 issues; lifecycle proven offline, live proof deferred to first persistent failure on main post-merge (deferred-items.md)
 - [Phase 2]: Capabilities are tri-state bool|None end to end: type(value) is bool guards at both ingest seams, catalogue-authoritative None-fill merge, and one capability_reasons helper gating require_vision in _apply_filters and exclusion_reasons; snapshot stays v4 via the validator optional set
+- [Phase 02]: All three --require-* gates share one declarative (field, flag, reason) list consumed by both filter paths; structured_output is published JSON-only; SC4 catalogue precedence proven on conflicting sources
 
 ### Pending Todos
 
@@ -96,6 +98,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-18T23:28:37.916Z
-Stopped at: Completed 02-01-PLAN.md
+Last session: 2026-12-18T23:34:48.069Z
+Stopped at: Completed 02-02-PLAN.md
 Resume file: None
