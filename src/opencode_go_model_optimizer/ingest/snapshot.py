@@ -333,8 +333,8 @@ def _validate_snapshot_payload(payload: Any) -> Snapshot:
     models = payload["models"]
     if not isinstance(models, list):
         raise ValueError("snapshot models must be a list; re-run fetch")
-    # Privacy and multipliers can be absent from live data; every other model field is
-    # part of the current schema and must be present in a published snapshot.
+    # Privacy, multipliers and the additive tri-state capability fields can be absent
+    # from older v4 payloads; every other model field must be present.
     optional = frozenset({"privacy", "multipliers", *CAPABILITY_FIELDS})
     model_fields = tuple(NormalizedModel.model_fields)
     for index, model in enumerate(models):
