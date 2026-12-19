@@ -65,7 +65,7 @@ Task IDs are filled by the planner; requirement-level rows come from `03-RESEARC
 
 - [ ] `tests/fixtures/status.json` (synthetic, trimmed): go/payg/free components, a `base` variant, degraded + outage entries, malformed speed, unknown enum, 56-bucket history with per-model states
 - [ ] `tests/conftest.py::patched_sources` status stub (default unavailable) so no offline test hits the network
-- [ ] `tests/factories.py` helper(s) for a status snapshot / health entry
+- [x] Status snapshot / health entry helpers — not needed: each test constructs `StatusSnapshot`/`ModelHealth` inline (no `tests/factories.py` change planned)
 - [ ] All W0 test files above (`test_ingest`, `test_engine`, `test_formatters`, `test_render_issue`, `test_cli`, `test_diff`, `test_baseline_golden`, `tests/live/test_contract`)
 - [ ] Docs: `docs/reference/cli.md`, `docs/reference/outputs.md`
 

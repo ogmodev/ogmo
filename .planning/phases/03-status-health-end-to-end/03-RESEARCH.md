@@ -600,25 +600,27 @@ def test_status_feed_is_json():
 
 **If this table is non-empty:** A1–A4 need a planner/discuss confirmation before becoming locked contract details; A5–A7 are low-risk defaults.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Should window counts come from `history` at all?**
+Every question below is resolved; the resolution is the one the phase plans implement.
+
+1. **Should window counts come from `history` at all?** (RESOLVED: yes — 03-01 T2 derives `degraded_windows_7d`/`outage_windows_7d` from the 56 × 3 h `history` buckets for breakdown-matched models and returns None when the id is never observed; absent buckets are never counted as operational.)
    - What we know: no other upstream field carries 7-day counts; `history` is 56 × 3 h buckets keyed by model; counts are cheap and do not persist the payload.
    - What's unclear: whether the milestone intended real counts or null placeholders.
    - Recommendation: derive counts from `history` for breakdown-matched models (A2) and document the denominator ("observed 3 h windows"), or add an explicit `observed_windows_7d` if consumers need the rate. Do not count absent buckets as operational.
 
-2. **Sparse vs complete health map?**
+2. **Sparse vs complete health map?** (RESOLVED: sparse map plus the `health_fetched_at` fallback parameter in `explain_tiers` and `status_fetched_at` in the models.json projection — 03-01 T1.)
    - What we know: projections synthesize unknown either way; a complete map carries `fetched_at` to every row without plumbing but adds ~4 KB to every snapshot.
    - Recommendation: sparse map + `health_fetched_at` fallback parameter (Pattern 6); the snapshot stays lean and the provenance is still exact.
 
-3. **Private attribute vs explicit parameter for filters?**
+3. **Private attribute vs explicit parameter for filters?** (RESOLVED: private attribute with property on `NormalizedModel`, the `_request_estimate` precedent — 03-01 T1.)
    - What we know: private attrs survive every copy path in this codebase (verified); explicit params touch `select_tiers`, `rank_catalog`, `_apply_filters`, `_excluded_models`, `exclusion_reasons`, `explain_tiers` and their tests.
    - Recommendation: private attr with property (existing `_request_estimate` precedent), unless the planner prefers no hidden state.
 
-4. **Should `--prefer` warnings name health exclusions?**
+4. **Should `--prefer` warnings name health exclusions?** (RESOLVED: yes — the `_preferred_issues` health branch reports "excluded by health filters" after privacy → capability and before not-found, 03-02 T3.)
    - Recommendation: yes, after privacy → capability → health → not found; small and consistent with Phase 2.
 
-5. **Does the go component's own state get published anywhere?**
+5. **Does the go component's own state get published anywhere?** (RESOLVED: no in v0.2 — no plan projects service-level state; only exact breakdown entries become model health.)
    - Recommendation: no in v0.2 (the component status is not model status). If wanted later, it is additive provenance, not per-model health.
 
 ## Environment Availability
