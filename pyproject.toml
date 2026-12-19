@@ -36,6 +36,8 @@ dev = [
 
 [tool.ruff]
 line-length = 100
+# Planning artifacts are Markdown docs with embedded illustrative snippets, not project code.
+exclude = [".planning"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
