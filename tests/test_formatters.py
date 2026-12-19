@@ -19,6 +19,7 @@ from opencode_go_model_optimizer.formatters.markdown import (
     is_number,
     render_details_block,
     render_mermaid_flowchart,
+    render_run_settings_lines,
     sanitize_mermaid_id,
 )
 from opencode_go_model_optimizer.formatters.rank import format_rank_json, format_rank_table
@@ -898,3 +899,38 @@ def test_markdown_shared_helpers():
         format_multiplier(1.0, {"at": "2026-12-01T00:00+00:00", "multiplier": 2.0})
         == "x1 (-> x2 @ 2026-12-01T00:00+00:00)"
     )
+
+
+def test_render_run_settings_lines_shows_capability_gates():
+    settings = {
+        "profile": "general",
+        "price_basis": "blended",
+        "top_n": 1,
+        "allow_global_region": False,
+        "allow_paid_training": False,
+        "allow_free_training": False,
+        "max_retention_days": None,
+        "require_zdr": True,
+        "require_vision": True,
+        "require_tools": True,
+        "require_reasoning": True,
+        "min_context": 0,
+        "min_output": 0,
+        "max_output_cost": None,
+        "max_burn": None,
+        "skip": [],
+        "prefer": {},
+    }
+
+    (filters,) = [line for line in render_run_settings_lines(settings) if "**Filters**" in line]
+    for label in ("ZDR required `True`", "vision required `True`", "tools required `True`"):
+        assert label in filters
+    assert "reasoning required `True`" in filters
+
+    # Older select.json payloads predate the capability keys: they render as disabled.
+    legacy = {key: value for key, value in settings.items() if not key.startswith("require_")}
+    legacy["require_zdr"] = False
+    (filters,) = [line for line in render_run_settings_lines(legacy) if "**Filters**" in line]
+    assert "vision required `False`" in filters
+    assert "tools required `False`" in filters
+    assert "reasoning required `False`" in filters
