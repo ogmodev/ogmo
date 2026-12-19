@@ -43,9 +43,7 @@ def _extract_metadata(entry: dict[str, Any]) -> dict[str, Any]:
     if isinstance(modalities, dict) and isinstance(modalities.get("input"), list):
         tokens = [token for token in modalities["input"] if isinstance(token, str)]
         if tokens:  # a list of non-string junk is not a published statement
-            metadata["vision"] = any(
-                token.strip().lower().startswith("image") for token in tokens
-            )
+            metadata["vision"] = any(token.strip().lower().startswith("image") for token in tokens)
     for field, key in (
         ("tool_calling", "tool_call"),
         ("reasoning", "reasoning"),

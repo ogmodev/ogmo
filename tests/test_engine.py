@@ -1670,9 +1670,7 @@ def test_capability_emptied_pool_is_not_an_aa_failure(allocator):
     assert not isinstance(excinfo.value, BenchmarksUnavailableError)
 
     # A non-empty pool without benchmarks still reports the real AA failure.
-    unbenchmarked = [
-        make_model("vision-no-aa", vision=True, output=1.0, monthly_allowance=50.0)
-    ]
+    unbenchmarked = [make_model("vision-no-aa", vision=True, output=1.0, monthly_allowance=50.0)]
     with pytest.raises(BenchmarksUnavailableError, match="no eligible models"):
         allocator(unbenchmarked, SelectionCriteria(require_vision=True))
 
