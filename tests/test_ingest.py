@@ -165,6 +165,7 @@ def test_catalogue_capabilities_malformed_values_ignored():
         {"id": "str-tools", "capabilities": {"tools": "true"}},
         {"id": "list-tools", "capabilities": {"tools": []}},
         {"id": "str-modalities", "modalities": {"input": "text"}},
+        {"id": "junk-modalities", "modalities": {"input": [1, None]}},
         {"id": "mixed-modalities", "modalities": {"input": [1, None, "image/png"]}},
     ]
     models = {m.id: m for m in parse_catalogue_http(items)}
@@ -172,6 +173,7 @@ def test_catalogue_capabilities_malformed_values_ignored():
     for model_id in ("int-tools", "str-tools", "list-tools"):
         assert models[model_id].tool_calling is None
     assert models["str-modalities"].vision is None
+    assert models["junk-modalities"].vision is None
     assert models["mixed-modalities"].vision is True
 
 
@@ -856,6 +858,9 @@ def test_models_dev_attachment_is_not_vision():
 
     attachment_only = _extract_metadata({"attachment": True})
     assert attachment_only.get("vision") is None
+
+    # An input list with no string tokens publishes nothing: unknown, not False.
+    assert _extract_metadata({"modalities": {"input": [1, None]}}).get("vision") is None
 
 
 def test_fetch_models_dev_success_and_failure():

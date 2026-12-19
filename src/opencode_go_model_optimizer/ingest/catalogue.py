@@ -123,9 +123,11 @@ def _image_input(modalities: Any) -> bool | None:
     inputs = modalities.get("input") if isinstance(modalities, dict) else None
     if not isinstance(inputs, list):
         return None
-    return any(
-        isinstance(token, str) and token.strip().lower().startswith("image") for token in inputs
-    )
+    tokens = [token for token in inputs if isinstance(token, str)]
+    if not tokens:
+        # A list of non-string junk is not a published statement about modalities.
+        return None
+    return any(token.strip().lower().startswith("image") for token in tokens)
 
 
 def _extract_capabilities(d: dict[str, Any]) -> dict[str, bool | None]:

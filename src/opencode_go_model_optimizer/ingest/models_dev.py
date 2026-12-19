@@ -41,10 +41,11 @@ def _extract_metadata(entry: dict[str, Any]) -> dict[str, Any]:
     # `attachment` means any non-text modality, so it is never a vision signal.
     modalities = entry.get("modalities")
     if isinstance(modalities, dict) and isinstance(modalities.get("input"), list):
-        metadata["vision"] = any(
-            isinstance(token, str) and token.strip().lower().startswith("image")
-            for token in modalities["input"]
-        )
+        tokens = [token for token in modalities["input"] if isinstance(token, str)]
+        if tokens:  # a list of non-string junk is not a published statement
+            metadata["vision"] = any(
+                token.strip().lower().startswith("image") for token in tokens
+            )
     for field, key in (
         ("tool_calling", "tool_call"),
         ("reasoning", "reasoning"),
