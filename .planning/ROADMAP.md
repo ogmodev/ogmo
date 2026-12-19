@@ -21,7 +21,7 @@ Binding invariants for the whole milestone:
 Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Baseline — Live Contracts & Repo Relocation** - Scheduled live tests hardened and every URL moved to `ogmodev/ogmo`, with last-good publishes preserved on failure (completed 2026-12-18)
-- [ ] **Phase 2: Capabilities End-to-End** - Tri-state model capabilities everywhere, with fail-closed `--require-*` gates
+- [x] **Phase 2: Capabilities End-to-End** - Tri-state model capabilities everywhere, with fail-closed `--require-*` gates (completed 2026-12-18)
 - [ ] **Phase 3: Status / Health End-to-End** - Orthogonal non-scoring `health` metadata from the canonical status feed, with opt-in outage/degraded filters
 - [ ] **Phase 4: Token Profiles & requests_per_week** - Named `--token-profile` presets plus weekly headroom counts, Pareto ranking untouched
 - [ ] **Phase 5: Free-Matrix ZDR Fields & Consumer Recipes** - Clean per-model ZDR fields from a typed builder, plus verified copy-paste `jq` recipes
@@ -58,7 +58,7 @@ Plans:
   3. The same fail-closed gates apply inside the free pool (a free pick lacking a required capability is excluded with the same named reason), and `--prefer` cannot bypass them.
   4. Catalogue values win per field: on the recorded-shape fixture where the catalogue says `supported: false` and models.dev says true for the same field, the emitted capability stays `false`; models.dev only fills fields the catalogue leaves unknown.
   5. `diff` across the milestone boundary loads the pre-capabilities snapshot additively (capabilities read as `null` → `true`/`false`) without a version rejection under the default stay-on-v4 gate outcome; snapshot payloads still validate against the active `SNAPSHOT_SCHEMA_VERSION`.
-**Plans**: 4/4 plans executed
+**Plans**: 4/4 plans complete
 
 Plans:
 **Wave 1**
@@ -127,7 +127,7 @@ One sanctioned overlap: Phase 3 may run in parallel with Phase 2 after the Phase
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Baseline — Live Contracts & Repo Relocation | 3/3 | Complete    | 2026-12-18 |
-| 2. Capabilities End-to-End | 4/4 | In Progress | - |
+| 2. Capabilities End-to-End | 4/4 | Complete    | 2026-12-18 |
 | 3. Status / Health End-to-End | 0/TBD | Not started | - |
 | 4. Token Profiles & requests_per_week | 0/TBD | Not started | - |
 | 5. Free-Matrix ZDR Fields & Consumer Recipes | 0/TBD | Not started | - |
