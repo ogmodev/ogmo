@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from opencode_go_model_optimizer.engine.criteria import (
     SelectionCriteria,
+    active_capability_gates,
     capability_reasons,
     catalogue_eligibility_reason,
     exclusion_reasons,
@@ -48,6 +49,14 @@ class BenchmarksUnavailableError(ValueError):
     def __init__(self, message: str, *, transient: bool = False) -> None:
         super().__init__(message)
         self.transient = transient
+
+
+class CapabilityGateError(ValueError):
+    """The active capability gates leave no models to rank.
+
+    This is a filter outcome, not an Artificial Analysis failure: it must not be
+    reported (or exited) as a benchmark/transient error.
+    """
 
 
 def _apply_filters(models: list[NormalizedModel], c: SelectionCriteria) -> list[NormalizedModel]:
@@ -180,6 +189,13 @@ def _rank_paid_tiers(
     """Rank the Pareto frontier for each paid tier's objective."""
     benchmarked = filter_benchmarked_models(evaluated, c.skip_models)
     if not benchmarked:
+        gates = active_capability_gates(c)
+        if gates and not evaluated:
+            # Every model was filtered out (a capability gate cannot be blamed on AA).
+            raise CapabilityGateError(
+                "no models remain after filtering "
+                f"(active capability gates: {', '.join(gates)}); no tier can be ranked"
+            )
         raise BenchmarksUnavailableError(
             "Pareto ranking requires Artificial Analysis benchmarks, but no eligible "
             "models have benchmark data; AA data is missing or failed"

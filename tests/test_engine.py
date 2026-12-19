@@ -30,6 +30,7 @@ from opencode_go_model_optimizer.engine.pareto import (
 )
 from opencode_go_model_optimizer.engine.tiers import (
     BenchmarksUnavailableError,
+    CapabilityGateError,
     rank_catalog,
     select_tiers,
 )
@@ -1656,6 +1657,24 @@ def test_ineligible_paid_aa_is_a_hard_failure(allocator, scenario):
 
     with pytest.raises(BenchmarksUnavailableError, match="no eligible models"):
         allocator([make_model("benchmarked", **overrides)], criteria)
+
+
+@pytest.mark.parametrize("allocator", [select_tiers, rank_catalog], ids=["select", "rank"])
+def test_capability_emptied_pool_is_not_an_aa_failure(allocator):
+    models = [make_model("no-vision", aa_iq=80.0, output=1.0, monthly_allowance=50.0)]
+
+    with pytest.raises(CapabilityGateError, match="--require-vision") as excinfo:
+        allocator(models, SelectionCriteria(require_vision=True))
+
+    assert "Artificial Analysis" not in str(excinfo.value)
+    assert not isinstance(excinfo.value, BenchmarksUnavailableError)
+
+    # A non-empty pool without benchmarks still reports the real AA failure.
+    unbenchmarked = [
+        make_model("vision-no-aa", vision=True, output=1.0, monthly_allowance=50.0)
+    ]
+    with pytest.raises(BenchmarksUnavailableError, match="no eligible models"):
+        allocator(unbenchmarked, SelectionCriteria(require_vision=True))
 
 
 def test_coding_only_paid_benchmark_satisfies_aa_requirement():

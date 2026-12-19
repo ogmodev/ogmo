@@ -96,6 +96,11 @@ def capability_reasons(m: NormalizedModel, c: SelectionCriteria) -> list[str]:
     ]
 
 
+def active_capability_gates(c: SelectionCriteria) -> list[str]:
+    """Return the CLI option name of every active capability gate, in gate order."""
+    return [f"--{flag.replace('_', '-')}" for _, flag, _ in _CAPABILITY_GATES if getattr(c, flag)]
+
+
 def is_eligible_free(m: NormalizedModel, plan: str = DEFAULT_PLAN) -> bool:
     """Return whether published prices and allowances put a model in the free pool."""
     return classify_catalog_model(m, plan)[0] == "free"
