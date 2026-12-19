@@ -229,6 +229,30 @@ def test_snapshot_lifecycle_capability_values_roundtrip(tmp_path):
     assert loaded.structured_output is None
 
 
+def test_snapshot_rejects_lax_capability_values(tmp_path):
+    snap = Snapshot(
+        opencode_fetched_at="2026-01-01T00:00:00Z",
+        plan="go",
+        models=[make_model("strict-cap")],
+    )
+    out_file = tmp_path / "strict-capability-snapshot.json"
+    save_snapshot(snap, out_file)
+    payload = json.loads(out_file.read_text(encoding="utf-8"))
+
+    for field in ("vision", "tool_calling", "reasoning", "structured_output"):
+        for lax in ("yes", 1, "on", "no", 0):
+            corrupted = json.loads(json.dumps(payload))
+            corrupted["models"][0][field] = lax
+            out_file.write_text(json.dumps(corrupted), encoding="utf-8")
+            with pytest.raises(ValueError):
+                load_snapshot(out_file)
+
+    for strict in (True, False, None):
+        payload["models"][0]["vision"] = strict
+        out_file.write_text(json.dumps(payload), encoding="utf-8")
+        assert load_snapshot(out_file).models[0].vision is strict
+
+
 def test_structured_output_absent_is_null():
     catalogue = {
         m.id: m
