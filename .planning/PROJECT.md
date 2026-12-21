@@ -43,11 +43,11 @@ Accurate Pareto tier selections at a stable public JSON endpoint, with transpare
 - ✓ All-models table and `models.json` covering every catalogue model: selected, eligible but unselected with a reason, dropped with its exclusion reason, and an AA-ranking flag
 - ✓ SVG Pareto-frontier, catalog-ranking and multi-plan comparison charts
 - ✓ Normalized model capabilities (`vision`, `tool_calling`, `reasoning`, `structured_output`, `max_output` alias) in snapshots, `models.json`, and `select.json`, with fail-closed `--require-vision` / `--require-tools` / `--require-reasoning` filters — Phase 2 (v0.2)
+- ✓ Orthogonal OpenCode status ingestion as non-scoring `health` metadata, with `--exclude-outage` / `--exclude-degraded` filters — Phase 3 (v0.2)
 
 ### Active
 
 - [ ] Run the live contract tests on the Run Optimizer schedule (v0.2)
-- [ ] Orthogonal OpenCode status ingestion as non-scoring `health` metadata, with `--exclude-outage` / `--exclude-degraded` filters (v0.2)
 - [ ] Coding token-mix presets (`--token-profile`) and `requests_per_week` in `select.json` and `rank.json` (v0.2)
 - [ ] Published versioned JSON Schemas (`select` / `models` / `free-matrix` v1) with CI contract tests (v0.2)
 - [ ] Clean per-model ZDR fields in `free-matrix.json` and `jq` consumer recipes in `docs/` (v0.2)
