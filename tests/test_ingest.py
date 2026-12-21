@@ -2453,6 +2453,27 @@ def test_status_speed_guards():
     assert _parse_speed({"tps": 42.5}).observed_tps == 42.5
 
 
+def test_status_wrong_shaped_containers_are_total():
+    """Valid JSON with non-list components/history parses to unknown, never TypeError."""
+    assert parse_status({"components": 5}).health == {}
+    health = parse_status(
+        {"components": [{"service": "go", "breakdown": [{"id": "m"}]}], "history": 5}
+    ).health
+    assert health["m"].degraded_windows_7d is None
+    assert health["m"].outage_windows_7d is None
+    assert window_counts({"history": 5}, "m") == {
+        "degraded_windows_7d": None,
+        "outage_windows_7d": None,
+    }
+
+
+def test_status_overflowing_speed_is_unknown():
+    """A JSON integer too large for a float is unknown, never OverflowError."""
+    huge = 10**400
+    assert _parse_speed({"ttft": huge}).observed_ttft_s is None
+    assert _parse_speed({"tps": huge}).observed_tps is None
+
+
 def test_status_window_counts():
     payload = _status_fixture()
     assert window_counts(payload, "bravo-5.3") == {
@@ -2516,6 +2537,36 @@ def test_status_unavailable_degrades(handler):
     joined = " ".join(errors)
     for forbidden in ("x-api-key", "authorization", "<html>", "not found", "components"):
         assert forbidden not in joined
+
+
+def test_status_unexpected_parse_error_still_degrades(monkeypatch):
+    """Any residual parser exception is caught at the boundary, not just HTTPError/ValueError."""
+
+    def boom(_payload):
+        raise TypeError("unexpected shape")
+
+    monkeypatch.setattr("opencode_go_model_optimizer.ingest.status.parse_status", boom)
+    errors: list[str] = []
+    client = mock_http_client(lambda request: httpx.Response(200, json={"components": []}))
+    with patch.dict(os.environ, isolated_env(), clear=True):
+        assert fetch_status(client=client, errors=errors) is None
+    assert errors == ["TypeError"]
+
+
+def test_status_unexpected_error_degrades_snapshot():
+    """A status fetch that raises an unexpected exception still yields an unavailable snapshot."""
+    model = make_model("bravo-5.3", input=1.0, output=2.0, plan_allowances={"go": 100.0})
+    with (
+        patched_sources([model]),
+        patch(
+            "opencode_go_model_optimizer.ingest.snapshot.fetch_status",
+            side_effect=TypeError("unexpected shape"),
+        ),
+    ):
+        snap = fetch_and_build_snapshot(plan="go")
+    assert snap.metadata.status_source == "unavailable"
+    assert snap.metadata.health == {}
+    assert any("OpenCode status feed unavailable" in w for w in snap.warnings)
 
 
 def test_status_no_credentials():

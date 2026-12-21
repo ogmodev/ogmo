@@ -42,7 +42,10 @@ def _get_status_json(client: httpx.Client | None, url: str) -> Any:
 
 def _go_breakdown(payload: dict[str, Any]) -> list[dict[str, Any]]:
     """Breakdown entries of the go component only (the Go catalogue is what we publish)."""
-    for component in payload.get("components") or []:
+    components = payload.get("components")
+    if not isinstance(components, list):
+        return []
+    for component in components:
         if isinstance(component, dict) and component.get("service") == "go":
             breakdown = component.get("breakdown")
             return (
@@ -58,7 +61,12 @@ def _state(value: Any) -> str:
 
 def _positive(value: Any) -> float | None:
     """Coerce a positive number to float (bools and non-numbers are rejected)."""
-    return float(value) if is_number(value) and value > 0 else None
+    if not is_number(value) or value <= 0:
+        return None
+    try:
+        return float(value)
+    except OverflowError, ValueError:
+        return None
 
 
 def _epoch_ms_iso(value: Any) -> str | None:
@@ -74,8 +82,11 @@ def window_counts(payload: dict[str, Any], model_id: str) -> dict[str, int | Non
     Only history buckets that actually list the model are counted; absent buckets
     are never treated as operational.
     """
+    history = payload.get("history")
+    if not isinstance(history, list):
+        return {"degraded_windows_7d": None, "outage_windows_7d": None}
     seen = degraded = outage = 0
-    for bucket in payload.get("history") or []:
+    for bucket in history:
         models = bucket.get("models") if isinstance(bucket, dict) else None
         go_models = models.get("go") if isinstance(models, dict) else None
         if not isinstance(go_models, dict) or model_id not in go_models:
@@ -130,7 +141,7 @@ def fetch_status(
     """
     try:
         return parse_status(_get_status_json(client, url))
-    except (httpx.HTTPError, ValueError) as exc:
+    except Exception as exc:  # best-effort boundary: status never blocks a snapshot
         if errors is not None:
             errors.append(
                 f"HTTP {exc.response.status_code}"

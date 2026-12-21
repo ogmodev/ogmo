@@ -529,7 +529,7 @@ def _fetch_and_build(
         fetched_aa = fut_aa.result() if fut_aa is not None else None
         try:
             status = fut_status.result()
-        except (httpx.HTTPError, ValueError) as exc:
+        except Exception as exc:  # best-effort boundary: status never blocks a snapshot
             status_errors.append(type(exc).__name__)
             status = None
 
