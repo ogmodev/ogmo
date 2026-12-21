@@ -1,0 +1,100 @@
+{
+  "stale": false,
+  "updatedAt": 1766102400000,
+  "since": 1766100000000,
+  "status": "degraded",
+  "components": [
+    {
+      "service": "go",
+      "status": "degraded",
+      "breakdown": [
+        {"id": "alpha-flash", "status": "operational", "speed": {"ttft": 1200, "tps": 55.5}},
+        {"id": "bravo-5.3", "status": "degraded", "speed": {"ttft": 1788, "tps": 42.5}},
+        {"id": "charlie-4.7", "status": "outage", "speed": {"ttft": "bad", "tps": 0}},
+        {"id": "delta-contributor", "status": "maintenance"},
+        {"id": "echo-5.6-luna", "status": ""},
+        {"id": "oscar-5-pro", "status": "operational"},
+        {"id": "golf-3-fast", "status": "operational", "base": "golf-3"},
+        {"id": "hotel-flash", "status": "operational"},
+        {"id": "hotel-flash", "status": "outage"}
+      ]
+    },
+    {
+      "service": "payg",
+      "status": "outage",
+      "breakdown": [{"id": "alpha-pro", "status": "outage"}]
+    },
+    {
+      "service": "free",
+      "status": "degraded",
+      "breakdown": [{"id": "tango-free", "status": "degraded"}]
+    }
+  ],
+  "history": [
+    {"services": {"go": "degraded"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "degraded", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "degraded"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "degraded", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "degraded"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "degraded", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "degraded"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "degraded", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "operational"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "operational", "oscar-5-pro": "operational"}}},
+    {"services": {"go": "outage"}, "models": {"go": {"alpha-flash": "operational", "bravo-5.3": "outage", "oscar-5-pro": "operational"}}}
+  ],
+  "incidents": [
+    {
+      "id": "inc-1",
+      "status": "resolved",
+      "title": "bravo-5.3 elevated errors",
+      "models": ["bravo-5.3"],
+      "resolvedAt": 1766000000000
+    }
+  ]
+}

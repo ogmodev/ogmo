@@ -60,6 +60,7 @@ from opencode_go_model_optimizer.ingest.snapshot import (
     save_cached_snapshot,
     save_snapshot,
 )
+from opencode_go_model_optimizer.ingest.status import parse_status
 from opencode_go_model_optimizer.timestamps import format_timestamp
 from tests.conftest import (
     CATALOGUE_HTTP_DATA,
@@ -68,6 +69,7 @@ from tests.conftest import (
     TEST_CONSOLE_PROFILES,
     mock_http_client,
     patched_sources,
+    run_cli_json,
 )
 from tests.factories import make_model
 
@@ -2321,3 +2323,61 @@ def test_fetch_and_build_snapshot_infinite_aa_ttl_any_age_then_live(tmp_path):
         assert cached.intelligence_fetched_at.endswith("Z")
         assert live.intelligence_fetched_at is not None
         assert live.intelligence_fetched_at.endswith("Z")
+
+
+_HEALTH_KEYS = {
+    "state",
+    "degraded_windows_7d",
+    "outage_windows_7d",
+    "observed_ttft_s",
+    "observed_tps",
+    "fetched_at",
+    "scope",
+}
+
+
+def _status_fixture() -> dict:
+    """Load the synthetic status feed fixture."""
+    return json.loads((FIXTURES_DIR / "status.json").read_text(encoding="utf-8"))
+
+
+def test_status_parse_exact_go_id():
+    snapshot = parse_status(_status_fixture())
+    health = snapshot.health
+    assert health["alpha-flash"].state == "operational"
+    assert health["charlie-4.7"].state == "outage"
+    assert health["delta-contributor"].state == "maintenance"  # verbatim, never coerced
+    assert health["echo-5.6-luna"].state == "unknown"
+    assert health["hotel-flash"].state == "operational"  # first entry wins
+    assert "alpha-pro" not in health  # payg component only
+    assert "tango-free" not in health  # free component only
+    assert "golf-3" not in health  # only another entry's base
+    assert snapshot.stale is False
+    assert snapshot.fetched_at is not None and snapshot.fetched_at.endswith("Z")
+
+
+def test_status_health_reaches_select_explanation(tmp_path, capsys):
+    model = make_model(
+        "bravo-5.3", input=1.0, output=2.0, plan_allowances={"go": 100.0}, aa_iq=60.0
+    )
+    with patched_sources([model], status=parse_status(_status_fixture())):
+        snap = fetch_and_build_snapshot(plan="go")
+    path = tmp_path / "snapshot.json"
+    save_snapshot(snap, path)
+
+    data = run_cli_json(capsys, "select", "--plan", "go", "--explain", "--snapshot", str(path))
+
+    heavy = data["explanations"]["heavy"]["health"]
+    assert set(heavy) == _HEALTH_KEYS
+    assert heavy["state"] == "degraded" and heavy["scope"] == "model"
+    assert data["explanations"]["free"]["model_id"] == "None"
+    for explanation in data["explanations"].values():
+        assert set(explanation["health"]) == _HEALTH_KEYS
+    free = data["explanations"]["free"]["health"]
+    assert free["state"] == "unknown"
+    assert free["scope"] == "unknown"
+    assert free["degraded_windows_7d"] is None
+    assert free["outage_windows_7d"] is None
+    assert free["observed_ttft_s"] is None
+    assert free["observed_tps"] is None
+    assert free["fetched_at"] == data["snapshot"]["status_fetched_at"]

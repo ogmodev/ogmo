@@ -22,6 +22,7 @@ from opencode_go_model_optimizer.ingest.snapshot import (
     load_snapshot,
     save_snapshot,
 )
+from opencode_go_model_optimizer.ingest.status import StatusSnapshot
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 MDX_TEXT = (FIXTURES_DIR / "go_docs.mdx").read_text(encoding="utf-8")
@@ -78,11 +79,14 @@ def patched_sources(
     aa_return: Any = _UNSET,
     aa_side_effect: Any = None,
     env: dict[str, str] | None = None,
+    status: Any = _UNSET,
 ) -> Iterator[None]:
     """Patch the snapshot fetchers used by ``fetch_and_build_snapshot``.
 
     ``fetch_aa_benchmarks`` is patched only when ``aa_return`` or ``aa_side_effect``
-    is given. If both are given, ``aa_side_effect`` wins.
+    is given. If both are given, ``aa_side_effect`` wins. ``fetch_status`` is
+    always stubbed: an empty (available) ``StatusSnapshot`` by default, or the
+    given ``status`` (``status=None`` means the status feed is unavailable).
 
     ``env`` overrides are always applied with ``patch.dict(..., clear=True)`` over
     :func:`isolated_env`; ``env=None`` means no overrides. Ambient variables such
@@ -102,6 +106,7 @@ def patched_sources(
     else:
         aa_patch = nullcontext()
     env_patch = patch.dict(os.environ, isolated_env(**(env or {})), clear=True)
+    status_return = StatusSnapshot() if status is _UNSET else status
     with (
         patch(
             "opencode_go_model_optimizer.ingest.snapshot.fetch_catalogue",
@@ -111,6 +116,10 @@ def patched_sources(
         patch(
             "opencode_go_model_optimizer.ingest.snapshot.fetch_models_dev",
             return_value={} if models_dev is None else models_dev,
+        ),
+        patch(
+            "opencode_go_model_optimizer.ingest.snapshot.fetch_status",
+            return_value=status_return,
         ),
         aa_patch,
         env_patch,

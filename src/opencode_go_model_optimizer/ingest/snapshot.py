@@ -54,10 +54,12 @@ from opencode_go_model_optimizer.ingest.models import (
     plan_allowance_for,
 )
 from opencode_go_model_optimizer.ingest.models_dev import MODELS_DEV_URL, fetch_models_dev
+from opencode_go_model_optimizer.ingest.status import STATUS_URL, StatusSnapshot, fetch_status
 from opencode_go_model_optimizer.timestamps import format_age, format_timestamp, now_iso
 
 __all__ = [
     "apply_plan",
+    "attach_health",
     "create_snapshot",
     "fetch_and_build_snapshot",
     "get_cache_snapshot_path",
@@ -83,6 +85,15 @@ def apply_plan(models: list[NormalizedModel], plan: str) -> list[NormalizedModel
 def plan_models(models: Sequence[NormalizedModel], plan: str) -> list[NormalizedModel]:
     """Return deep-copied models with the requested plan applied."""
     return apply_plan([m.model_copy(deep=True) for m in models], plan)
+
+
+def attach_health(
+    models: Sequence[NormalizedModel], metadata: SnapshotMetadata
+) -> list[NormalizedModel]:
+    """Attach snapshot-level health to each model by exact bare id (run-scoped projection)."""
+    for m in models:
+        m.health = metadata.health.get(m.id)
+    return list(models)
 
 
 def _lookup_named_row(
@@ -270,6 +281,8 @@ def create_snapshot(
     warnings: list[str] | None = None,
     privacy: dict[str, dict[str, Any]] | None = None,
     sources: dict[str, dict[str, Any]] | None = None,
+    status: StatusSnapshot | None = None,
+    status_source: str = "unknown",
 ) -> Snapshot:
     """Create an immutable normalized Snapshot instance."""
     all_warnings = [*list(warnings or []), *_collect_model_warnings(models, plan)]
@@ -303,6 +316,10 @@ def create_snapshot(
             benchmark_error_transient=benchmark_error_transient,
             benchmark_stats=benchmark_stats,
             sources=dict(sources or {}),
+            health=dict(status.health) if status else {},
+            status_source=status_source,
+            status_fetched_at=status.fetched_at if status else None,
+            status_stale=status.stale if status else None,
         ),
         warnings=all_warnings,
     )
@@ -408,6 +425,7 @@ _SOURCE_LABELS: dict[str, str] = {
     DOCS_URL: "docs",
     MODELS_DEV_URL: "models_dev",
     CONSOLE_PAGE_URL: "console",
+    STATUS_URL: "status",
 }
 
 
@@ -483,6 +501,7 @@ def _fetch_and_build(
     aa_errors: list[str] = []
     aa_stats: dict[str, Any] = {}
     console_errors: list[str] = []
+    status_errors: list[str] = []
     with concurrent.futures.ThreadPoolExecutor() as executor:
         fut_cat = executor.submit(fetch_catalogue, client=active_client)
         fut_docs = executor.submit(fetch_docs_mdx, client=active_client)
@@ -490,6 +509,7 @@ def _fetch_and_build(
         fut_console = executor.submit(
             fetch_console_profiles, client=active_client, errors=console_errors
         )
+        fut_status = executor.submit(fetch_status, client=active_client, errors=status_errors)
         fut_aa = (
             executor.submit(
                 fetch_aa_benchmarks,
@@ -507,10 +527,20 @@ def _fetch_and_build(
         models_dev_metadata = fut_models_dev.result()
         console_profiles = fut_console.result()
         fetched_aa = fut_aa.result() if fut_aa is not None else None
+        try:
+            status = fut_status.result()
+        except (httpx.HTTPError, ValueError) as exc:
+            status_errors.append(type(exc).__name__)
+            status = None
 
     apply_request_estimates(models, console_profiles)
 
     warnings: list[str] = []
+    if status is None:
+        warnings.append(
+            f"OpenCode status feed unavailable ({'; '.join(status_errors) or 'unknown error'}); "
+            "model health is unknown"
+        )
     if console_profiles is None:
         detail = _format_error_detail(console_errors)
         raise ValueError(
@@ -583,4 +613,6 @@ def _fetch_and_build(
         intelligence_fetched_at=intelligence_fetched_at,
         warnings=warnings,
         sources=recorder.sources,
+        status=status,
+        status_source="live" if status is not None else "unavailable",
     )

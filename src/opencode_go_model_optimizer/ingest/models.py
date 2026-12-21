@@ -129,6 +129,9 @@ class NormalizedModel(BaseModel):
     # Effective multiplier applied to ``cost`` for this run (not serialized).
     _price_multiplier: float | None = PrivateAttr(default=None)
 
+    # Health metadata attached for this run from the snapshot (not serialized).
+    _health: ModelHealth | None = PrivateAttr(default=None)
+
     @property
     def request_estimate(self) -> RequestEstimate | None:
         """Request estimate for the plan last applied with ``apply_plan``, if available."""
@@ -137,6 +140,15 @@ class NormalizedModel(BaseModel):
     @request_estimate.setter
     def request_estimate(self, value: RequestEstimate | None) -> None:
         self._request_estimate = value
+
+    @property
+    def health(self) -> ModelHealth | None:
+        """Health metadata attached for this run, or None when the model is unmonitored."""
+        return self._health
+
+    @health.setter
+    def health(self, value: ModelHealth | None) -> None:
+        self._health = value
 
     @property
     def price_multiplier(self) -> float | None:
@@ -253,6 +265,21 @@ def matches_any_id(m: NormalizedModel, ids: AbstractSet[str]) -> bool:
     return m.id in ids or m.full_id in ids
 
 
+class ModelHealth(BaseModel):
+    """Orthogonal health metadata for one model; never used for ranking.
+
+    ``state`` is the upstream status verbatim, "unknown" when absent.
+    """
+
+    state: str = "unknown"
+    degraded_windows_7d: int | None = None
+    outage_windows_7d: int | None = None
+    observed_ttft_s: float | None = None
+    observed_tps: float | None = None
+    fetched_at: str | None = None
+    scope: str = "unknown"
+
+
 class SnapshotMetadata(BaseModel):
     """Metadata describing a snapshot capture."""
 
@@ -267,6 +294,13 @@ class SnapshotMetadata(BaseModel):
     # Provenance per fetched source (catalogue, docs, models_dev): url, status, fetched_at,
     # sha256 and bytes of the raw body. Digests only; bodies are never stored.
     sources: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    # Health provenance: per-model glue from the status feed plus where it came from
+    # ("live", "unavailable", or "unknown" for a pre-health payload), when it was fetched
+    # and the upstream stale flag.
+    health: dict[str, ModelHealth] = Field(default_factory=dict)
+    status_source: str = "unknown"
+    status_fetched_at: str | None = None
+    status_stale: bool | None = None
 
 
 class Snapshot(BaseModel):

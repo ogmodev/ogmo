@@ -64,6 +64,7 @@ from opencode_go_model_optimizer.ingest.models import (
     is_model_available,
 )
 from opencode_go_model_optimizer.ingest.snapshot import (
+    attach_health,
     fetch_and_build_snapshot,
     load_cached_snapshot,
     load_snapshot,
@@ -352,6 +353,9 @@ def _snapshot_block(loaded: LoadedSnapshot) -> tuple[dict[str, Any], dict[str, A
     snapshot_info: dict[str, Any] = {
         "source": loaded.source,
         "benchmark_source": snap.metadata.benchmark_source,
+        "status_source": snap.metadata.status_source,
+        "status_fetched_at": snap.metadata.status_fetched_at,
+        "status_stale": snap.metadata.status_stale,
     }
     if snap.metadata.benchmark_error:
         snapshot_info["benchmark_error"] = snap.metadata.benchmark_error
@@ -383,7 +387,16 @@ def _plan_payload(
         sel.primary,
         plan=plan,
         provenance=stamps,
-        explanations=explain_tiers(sel.primary, sel.models, criteria) if explain else None,
+        explanations=(
+            explain_tiers(
+                sel.primary,
+                sel.models,
+                criteria,
+                health_fetched_at=snapshot_info.get("status_fetched_at"),
+            )
+            if explain
+            else None
+        ),
         excluded=sel.excluded if explain else None,
         fallbacks=sel.candidates if resolved_fallbacks else None,
         names=names,
@@ -558,7 +571,7 @@ def _prepare_selection_context(
     loaded = _loaded_snapshot(args, plan=args.plan, path=args.snapshot)
     snap = loaded.snapshot
     plan = effective_plan(snap.plan, args.plan, snap.models)
-    models = plan_models(snap.models, plan)
+    models = attach_health(plan_models(snap.models, plan), snap.metadata)
     criteria = replace(_criteria_from_args(args), plan=plan)
     return loaded, models, plan, criteria
 
@@ -578,7 +591,7 @@ def _prepare_selections(
         selections: dict[str, PlanSelection] = {}
         for requested_plan in requested_plans:
             plan = effective_plan(snap.plan, requested_plan, snap.models)
-            models = plan_models(snap.models, plan)
+            models = attach_health(plan_models(snap.models, plan), snap.metadata)
             criteria = replace(base_criteria, plan=plan, profile=profile)
             try:
                 selection = select_tiers(models, criteria)

@@ -160,10 +160,27 @@ def _model_metrics(m: NormalizedModel) -> tuple[float | None, float | None]:
     return burn, compute_turn_cost(m)
 
 
+def _health_object(m: NormalizedModel | None, fetched_at: str | None) -> dict[str, Any]:
+    """Explicit seven-key health object; unknown when the model has no attached health."""
+    if m is not None and m.health is not None:
+        return m.health.model_dump(mode="json")
+    return {
+        "state": "unknown",
+        "degraded_windows_7d": None,
+        "outage_windows_7d": None,
+        "observed_ttft_s": None,
+        "observed_tps": None,
+        "fetched_at": fetched_at,
+        "scope": "unknown",
+    }
+
+
 def explain_tiers(
     tiers: dict[str, str],
     models: list[NormalizedModel],
     criteria: SelectionCriteria | None = None,
+    *,
+    health_fetched_at: str | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Build detailed per-tier metrics and selection rationale."""
     model_map = _model_map(models)
@@ -191,6 +208,7 @@ def explain_tiers(
                 "tool_calling": m.tool_calling,
                 "reasoning": m.reasoning,
                 "structured_output": m.structured_output,
+                "health": _health_object(m, health_fetched_at),
             }
             est = m.request_estimate
             explanations[tier]["requests_per_5h"] = json_count(est.per_5h) if est else None
@@ -211,6 +229,7 @@ def explain_tiers(
                 "tool_calling": None,
                 "reasoning": None,
                 "structured_output": None,
+                "health": _health_object(None, health_fetched_at),
             }
     return explanations
 
