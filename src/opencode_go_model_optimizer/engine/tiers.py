@@ -9,6 +9,7 @@ from opencode_go_model_optimizer.engine.criteria import (
     capability_reasons,
     catalogue_eligibility_reason,
     exclusion_reasons,
+    health_reasons,
     passes_privacy,
 )
 from opencode_go_model_optimizer.engine.free_tier import rank_free_models, recency_key
@@ -74,6 +75,7 @@ def _apply_filters(models: list[NormalizedModel], c: SelectionCriteria) -> list[
         and (not skips or not matches_any_id(m, skips))
         and passes_privacy(m, c)
         and not capability_reasons(m, c)
+        and not health_reasons(m, c)
         and (min_ctx <= 0 or m.limit.context >= min_ctx)
         and (min_out <= 0 or m.limit.output >= min_out)
         and (max_cost is None or m.is_zero_cost or m.cost.output <= max_cost)

@@ -29,6 +29,7 @@ class SelectionCriteria:
     require_vision: bool = False
     require_tools: bool = False
     require_reasoning: bool = False
+    exclude_outage: bool = False
     min_context: int = 0
     min_output: int = 0
     max_output_cost: float | None = None
@@ -101,6 +102,31 @@ def active_capability_gates(c: SelectionCriteria) -> list[str]:
     return [f"--{flag.replace('_', '-')}" for _, flag, _ in _CAPABILITY_GATES if getattr(c, flag)]
 
 
+# Health gates are deliberately fail-open: only KNOWN-bad states match, and an
+# unknown/missing state can never empty a tier.
+_HEALTH_GATES: tuple[tuple[str, frozenset[str], str], ...] = (
+    ("exclude_outage", frozenset({"outage"}), "outage"),
+)
+
+
+def health_reasons(m: NormalizedModel, c: SelectionCriteria) -> list[str]:
+    """Named reasons for active health filters matching a KNOWN state; unknown passes."""
+    health = m.health
+    state = health.state if health is not None else None
+    if state is None:
+        return []
+    return [
+        f"health state {state} (--{flag.replace('_', '-')})"
+        for flag, states, _ in _HEALTH_GATES
+        if getattr(c, flag) and state in states
+    ]
+
+
+def active_health_gates(c: SelectionCriteria) -> list[str]:
+    """Return the CLI option name of every active health gate, in gate order."""
+    return [f"--{flag.replace('_', '-')}" for flag, _, _ in _HEALTH_GATES if getattr(c, flag)]
+
+
 def is_eligible_free(m: NormalizedModel, plan: str = DEFAULT_PLAN) -> bool:
     """Return whether published prices and allowances put a model in the free pool."""
     return classify_catalog_model(m, plan)[0] == "free"
@@ -117,6 +143,9 @@ def exclusion_reasons(m: NormalizedModel, c: SelectionCriteria) -> list[str]:
     capabilities = capability_reasons(m, c)
     if capabilities:
         return capabilities
+    health = health_reasons(m, c)
+    if health:
+        return health
     if kind == "free":
         return []
     return (

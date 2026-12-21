@@ -255,6 +255,11 @@ def _build_parent_parsers() -> tuple[
         action="store_true",
         help="Only allow models proven to support reasoning (unknown fails)",
     )
+    filt.add_argument(
+        "--exclude-outage",
+        action="store_true",
+        help="Exclude models whose health state is outage (unknown health passes)",
+    )
 
     return plan, select_plan, aa, ranking, price, filt
 

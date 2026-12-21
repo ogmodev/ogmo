@@ -25,7 +25,9 @@ from opencode_go_model_optimizer.cli import (
 from opencode_go_model_optimizer.cli_parser import _parse_weights
 from opencode_go_model_optimizer.ingest.catalogue import parse_catalogue_http
 from opencode_go_model_optimizer.ingest.models import (
+    ModelHealth,
     Snapshot,
+    SnapshotMetadata,
     effective_plan,
 )
 from opencode_go_model_optimizer.ingest.snapshot import (
@@ -416,6 +418,51 @@ def test_require_tools_and_reasoning_flags_echo_and_exclude(tmp_path, capsys):
         "reasoning capability not proven (--require-reasoning)",
     ]
     assert unproven.full_id not in data["tiers"].values()
+
+
+def test_exclude_health_outage_flag_end_to_end(tmp_path, capsys):
+    outage = make_model("outage-model", aa_iq=95.0, output=1.0, monthly_allowance=50.0)
+    steady = make_model("steady-model", aa_iq=60.0, output=2.0, monthly_allowance=50.0)
+    metadata = SnapshotMetadata(
+        health={
+            "outage-model": ModelHealth(state="outage"),
+            "steady-model": ModelHealth(state="operational"),
+        },
+        status_source="live",
+        status_fetched_at="2026-01-01T00:00:00Z",
+    )
+    path = write_snapshot(tmp_path / "health.json", [outage, steady], metadata=metadata)
+
+    baseline = run_cli_json(
+        capsys,
+        "select",
+        "--plan",
+        "go",
+        "--snapshot",
+        str(path),
+        "--explain",
+        "--format",
+        "json",
+    )
+    assert baseline["tiers"]["heavy"] == outage.full_id
+    assert baseline["settings"]["exclude_outage"] is False
+
+    gated = run_cli_json(
+        capsys,
+        "select",
+        "--plan",
+        "go",
+        "--snapshot",
+        str(path),
+        "--explain",
+        "--format",
+        "json",
+        "--exclude-outage",
+    )
+    assert gated["tiers"]["heavy"] == steady.full_id
+    reasons = {item["model_id"]: item["reasons"] for item in gated["excluded"]}
+    assert reasons[outage.full_id] == ["health state outage (--exclude-outage)"]
+    assert gated["settings"]["exclude_outage"] is True
 
 
 def test_cli_rank_filters(snap_path, capsys):

@@ -19,6 +19,7 @@ from opencode_go_model_optimizer.engine.criteria import (
     capability_reasons,
     exclusion_reasons,
     has_benchmark_data,
+    health_reasons,
     is_eligible_free,
 )
 from opencode_go_model_optimizer.engine.free_tier import rank_free_models, recency_key
@@ -36,6 +37,7 @@ from opencode_go_model_optimizer.engine.tiers import (
 )
 from opencode_go_model_optimizer.formatters.rank import format_rank_json
 from opencode_go_model_optimizer.ingest.models import (
+    ModelHealth,
     ModelLimit,
     NormalizedModel,
     Privacy,
@@ -379,6 +381,32 @@ def test_capability_gate_no_flag_excludes_nothing():
     assert {tier for tier, pick in none_picks.items() if pick} == {
         tier for tier, pick in plain_picks.items() if pick
     }
+
+
+def test_health_gate_outage_reason():
+    reason = "health state outage (--exclude-outage)"
+    outage = make_model("outage", aa_iq=90.0, output=1.0, monthly_allowance=50.0)
+    outage.health = ModelHealth(state="outage")
+    healthy = make_model("healthy", aa_iq=60.0, output=1.0, monthly_allowance=50.0)
+    healthy.health = ModelHealth(state="operational")
+    unmonitored = make_model("unmonitored", aa_iq=50.0, output=1.0, monthly_allowance=50.0)
+
+    criteria = SelectionCriteria(exclude_outage=True)
+    assert health_reasons(outage, criteria) == [reason]
+    assert exclusion_reasons(outage, criteria) == [reason]
+    for model in (healthy, unmonitored):
+        assert health_reasons(model, criteria) == []
+        assert exclusion_reasons(model, criteria) == []
+
+    selection = select_tiers([outage, healthy, unmonitored], criteria)
+    assert outage.full_id not in selection.primary.values()
+    assert outage.full_id not in {m.full_id for m in selection.models}
+    reasons = {item["model_id"]: item["reasons"] for item in selection.excluded}
+    assert reasons[outage.full_id] == [reason]
+
+    # With no flag the outage model is a normal candidate.
+    assert health_reasons(outage, SelectionCriteria()) == []
+    assert exclusion_reasons(outage, SelectionCriteria()) == []
 
 
 def test_capability_gate_free_pool():
