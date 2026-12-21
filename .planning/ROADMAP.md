@@ -23,7 +23,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 1: Baseline — Live Contracts & Repo Relocation** - Scheduled live tests hardened and every URL moved to `ogmodev/ogmo`, with last-good publishes preserved on failure (completed 2026-12-18)
 - [x] **Phase 2: Capabilities End-to-End** - Tri-state model capabilities everywhere, with fail-closed `--require-*` gates (completed 2026-12-18)
 - [x] **Phase 3: Status / Health End-to-End** - Orthogonal non-scoring `health` metadata from the canonical status feed, with opt-in outage/degraded filters (completed 2026-12-20)
-- [ ] **Phase 4: Token Profiles & requests_per_week** - Named `--token-profile` presets plus weekly headroom counts, Pareto ranking untouched
+- [x] **Phase 4: Token Profiles & requests_per_week** - REMOVED: REQ-006 descoped by owner 2026-12-21; no work required
 - [ ] **Phase 5: Free-Matrix ZDR Fields & Consumer Recipes** - Clean per-model ZDR fields from a typed builder, plus verified copy-paste `jq` recipes
 - [ ] **Phase 6: Frozen v1 Schemas** - Published immutable v1 schemas validated in CI before publish, frozen after all additive v0.2 fields land
 
@@ -99,19 +99,13 @@ Plans:
 - [x] 03-04-PLAN.md — Non-scoring Pareto/diff invariants; opt-in live status contract; reference docs + full phase gate (REQ-004, REQ-005)
 
 ### Phase 4: Token Profiles & requests_per_week
-**Goal**: Users can recompute quota headroom for coding and interactive token mixes at selection time, see weekly headroom counts everywhere the other windows appear, and get byte-identical output to today when they change nothing.
-**Depends on**: Phase 3
-**Requirements**: REQ-006
-**Success Criteria** (what must be TRUE):
-  1. `--token-profile` accepts exactly `default`, `coding-cached`, and `interactive`; absent flag and `default` both reproduce the pre-phase console estimates byte-identically on the golden fixture, `coding-cached` resolves to the 1K input / 44K cache-read / 450 output triple, and `interactive` resolves to the triple frozen and published during this phase. `settings` echoes the preset name and resolved triple under a key distinct from the AA `--profile`.
-  2. An unknown `--token-profile` value is rejected by the CLI parser with a non-zero exit before any selection work runs.
-  3. `requests_per_week` appears alongside `requests_per_5h` and `requests_per_month` in both `select.json` and `rank.json`, equals 50% of the monthly allowance, and renders an unlimited allowance as the string `"unlimited"` (valid JSON, never a raw `Infinity` token).
-  4. Presets recompute at selection time only: the same backlog re-estimated from an offline `--snapshot` with `--token-profile coding-cached` yields the new estimates without any re-fetch, and on `default` the fixture tiers are exactly the Phase 3 baseline tiers (Pareto method untouched).
-**Plans**: TBD
+**REMOVED** (owner decision 2026-12-21): REQ-006 was descoped entirely. No token-profile presets and no additional weekly request-count publication will be built. `requests_per_week` remains available in the existing internal `RequestEstimate` and `diff` output, unchanged.
+**Requirements**: none (REQ-006 removed)
+**Plans**: none
 
 ### Phase 5: Free-Matrix ZDR Fields & Consumer Recipes
 **Goal**: Free-matrix consumers read clean per-model ZDR eligibility from a typed builder instead of a workflow `jq` loop, and can copy verified `jq` recipes that turn published picks into OpenCode agent/fallback configurations.
-**Depends on**: Phase 4
+**Depends on**: Phase 3
 **Requirements**: REQ-008
 **Success Criteria** (what must be TRUE):
   1. `free-matrix.json` stays a bare JSON array; every row — including failure rows — carries `model_id`, `zdr_eligible`, `trains_on_data`, `retention_days`, and `limited_regions`, with unknown ZDR eligibility as `null`, never coerced to `true`/`false` and never dropped. The rows are produced by a typed Python builder and the `jq` loop is gone from `run-optimizer.yml`.
@@ -127,14 +121,14 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. `schemas/select.v1.schema.json`, `schemas/models.v1.schema.json`, and `schemas/free-matrix.v1.schema.json` are published alongside the data artifacts; each declares Draft 2020-12 via `$schema` with a versioned `$id`, keeps its root open (no root `additionalProperties: false`), and carries `required[]` entries that fail validation when a contract key is missing. Schemas are generated in Pydantic serialization mode, so `"unlimited"` string unions validate as published.
   2. CI validates real emitter output before publish: regenerating the schemas from the emitter models produces zero diff (drift test passes), fixture and scheduled-live payloads validate clean, and a deliberately broken payload (removed required key) fails validation with a non-zero exit inside `optimize` before artifact upload — the last-good deploy stays served and the failure is never reported as neutral exit `4`.
-  3. Real payloads containing every additive v0.2 field — capabilities, `health`, `requests_per_week`, and the free-matrix ZDR fields — validate against the frozen v1 schemas, `select.json` still carries `schema_version: 1`, and a key-set diff against the pre-v0.2 fixture shows zero removed or renamed keys.
+  3. Real payloads containing every additive v0.2 field — capabilities, `health`, and the free-matrix ZDR fields — validate against the frozen v1 schemas, `select.json` still carries `schema_version: 1`, and a key-set diff against the pre-v0.2 fixture shows zero removed or renamed keys.
   4. The validator is dev/CI-only: `pyproject.toml` gains no new runtime dependency, and `uv run ruff check` plus the full offline `uv run pytest` suite pass at phase end.
 **Plans**: TBD
 
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6.
+Phases execute in numeric order: 1 → 2 → 3 → 5 → 6 (Phase 4 removed 2026-12-21).
 One sanctioned overlap: Phase 3 may run in parallel with Phase 2 after the Phase 1 baseline, once the Phase 2 discuss gate has recorded the snapshot-version and health-storage decisions (see Phase 3 goal). Frozen schemas (Phase 6) are last by definition — freezing earlier would guarantee an immediate v2.
 
 | Phase | Plans Complete | Status | Completed |
@@ -142,6 +136,6 @@ One sanctioned overlap: Phase 3 may run in parallel with Phase 2 after the Phase
 | 1. Baseline — Live Contracts & Repo Relocation | 3/3 | Complete    | 2026-12-18 |
 | 2. Capabilities End-to-End | 4/4 | Complete    | 2026-12-18 |
 | 3. Status / Health End-to-End | 4/4 | Complete    | 2026-12-20 |
-| 4. Token Profiles & requests_per_week | 0/TBD | Not started | - |
+| 4. Token Profiles & requests_per_week | 0/0 | Removed (REQ-006 descoped) | 2026-12-21 |
 | 5. Free-Matrix ZDR Fields & Consumer Recipes | 0/TBD | Not started | - |
 | 6. Frozen v1 Schemas | 0/TBD | Not started | - |

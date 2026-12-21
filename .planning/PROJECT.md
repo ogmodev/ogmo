@@ -12,13 +12,12 @@ Accurate Pareto tier selections at a stable public JSON endpoint, with transpare
 
 ## Current Milestone: v0.2 Control Plane & Ecosystem Signals
 
-**Goal:** Harden the published JSON control plane with live-contract CI, capability and health metadata as orthogonal (non-scoring) signals, coding token-mix presets, and frozen v1 schemas — without touching Pareto-only ranking or the additive `schema_version: 1` contract.
+**Goal:** Harden the published JSON control plane with live-contract CI, capability and health metadata as orthogonal (non-scoring) signals, and frozen v1 schemas — without touching Pareto-only ranking or the additive `schema_version: 1` contract.
 
 **Target features:**
 - Live contract tests on the scheduled optimizer workflow, with transient AA exit `4` handled neutrally and the last-good Pages deploy preserved
 - Normalized model capabilities in snapshots, `models.json`, and `select.json`, with fail-closed `--require-vision` / `--require-tools` / `--require-reasoning` filters
 - Orthogonal OpenCode status ingestion (`GET https://status.opencode.ai/api/status` — corrected from brief after live verification) as non-scoring `health` metadata, with opt-in `--exclude-outage` / `--exclude-degraded` filters and graceful degradation
-- Coding token-mix presets (`--token-profile`) and `requests_per_week` alongside `requests_per_5h` / `requests_per_month`
 - Published versioned JSON Schemas for `select.json`, `models.json`, and `free-matrix.json`, validated in CI
 - Clean per-model ZDR fields in `free-matrix.json` and copy-paste `jq` consumer recipes in `docs/`
 
@@ -48,7 +47,6 @@ Accurate Pareto tier selections at a stable public JSON endpoint, with transpare
 ### Active
 
 - [ ] Run the live contract tests on the Run Optimizer schedule (v0.2)
-- [ ] Coding token-mix presets (`--token-profile`) and `requests_per_week` in `select.json` and `rank.json` (v0.2)
 - [ ] Published versioned JSON Schemas (`select` / `models` / `free-matrix` v1) with CI contract tests (v0.2)
 - [ ] Clean per-model ZDR fields in `free-matrix.json` and `jq` consumer recipes in `docs/` (v0.2)
 - [ ] Code goals: modularity, DRY, and fewer lines of code without losing core functionality
@@ -58,6 +56,7 @@ Accurate Pareto tier selections at a stable public JSON endpoint, with transpare
 - Consumer-specific integrations (profile file generation, consumer-side installs) — consumers read the published JSON endpoint.
 - Withholding AA-derived data from publication — Pages publishes the full CLI JSON with AA metrics when available.
 - A second ranking method or an allowance-based fallback — Pareto is the only method.
+- Token-mix presets (`--token-profile`) and extra weekly request-count publication (REQ-006) — removed by owner decision 2026-12-21: not needed; the console-derived estimate and existing 5h/month counts suffice.
 
 ## Context
 

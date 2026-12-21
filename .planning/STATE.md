@@ -1,13 +1,13 @@
 ---
 gsd_state_version: "1.0"
 milestone: v0.2
-current_phase: 4
-current_phase_name: Token Profiles & requests_per_week
+current_phase: 5
+current_phase_name: Free-Matrix ZDR Fields & Consumer Recipes
 status: planning
-stopped_at: Phase 3 complete, ready to plan Phase 4
+stopped_at: Phase 4 removed (REQ-006 descoped by owner 2026-12-21), ready to plan Phase 5
 last_updated: "2026-12-21T02:16:46.693Z"
-last_activity: 2026-12-20
-last_activity_desc: Phase 3 complete, transitioned to Phase 4
+last_activity: 2026-12-21
+last_activity_desc: Phase 4 descoped, transitioned to Phase 5
 state_head: aad97364afb0dd29d550a39906e1d15cad9c7ed7
 progress:
   total_phases: 6
@@ -23,14 +23,14 @@ milestone_name: Control Plane & Ecosystem Signals
 See: .planning/PROJECT.md (updated 2026-12-14)
 
 **Core value:** Accurate Pareto tier selections at a stable public JSON endpoint, with transparent provenance and an honest warning whenever the intelligence behind the picks is stale.
-**Current focus:** Phase 3 — Status / Health End-to-End
+**Current focus:** Phase 5 — Free-Matrix ZDR Fields & Consumer Recipes
 
 ## Current Position
 
-Phase: 4 — Token Profiles & requests_per_week
+Phase: 5 — Free-Matrix ZDR Fields & Consumer Recipes
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-20 — Phase 3 complete, transitioned to Phase 4
+Last activity: 2026-12-21 — Phase 4 descoped (REQ-006 removed by owner), transitioned to Phase 5
 
 Progress: [█████░░░░░] 50%
 
@@ -78,6 +78,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 Recent decisions affecting current work:
 
 - [Roadmap]: v0.2 runs Baseline → Capabilities → Status/Health → Token Profiles → Free-Matrix/Recipes → Frozen Schemas (last); Phase 3 may overlap Phase 2 after the Phase 2 discuss gate records the snapshot-version (default stay on v4) and health-storage decisions.
+- [Roadmap]: Phase 4 (Token Profiles & requests_per_week, REQ-006) was removed by owner decision 2026-12-21 before planning; Phase 5 now depends on Phase 3.
 - [Research]: Canonical status URL is `https://status.opencode.ai/api/status`; capability gates fail closed, health filters fail open-but-labelled; Pareto-only ranking and additive `schema_version: 1` are binding.
 - [Phase 01]: D-08 V0 smoke proved job-level continue-on-error: Live Contract Tests job conclusion failure (red) with workflow conclusion success and docs-site uploaded (dispatch 50111671256) — primary path confirmed, Pattern 6 publish-pages fallback NOT required in plan 01-02
 - [Phase 01]: V0 publish-trigger leg NOT-APPLICABLE from feature branch (publish-pages workflow_run branches:[main]) per human decision 2026-12-17 — recorded N/A not failed; monitor-live issue leg likewise main-only by ref guard, proofs deferred to first scheduled main runs post-merge (.planning deferred-items.md)
@@ -119,5 +120,5 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-21T01:48:55.770Z
-Stopped at: Phase 3 complete, ready to plan Phase 4
+Stopped at: Phase 4 descoped, ready to plan Phase 5
 Resume file: None
