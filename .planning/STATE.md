@@ -4,16 +4,16 @@ milestone: v0.2
 current_phase: 3
 current_phase_name: Status / Health End-to-End
 status: executing
-stopped_at: Phase 2 complete, ready to plan Phase 3
-last_updated: "2026-12-21T01:19:03.232Z"
-last_activity: 2026-12-18
-last_activity_desc: Phase 2 complete, transitioned to Phase 3
-state_head: ef00bf091c964f907f80a5e29a46b90bc0e9e459
+stopped_at: Completed 03-01-PLAN.md
+last_updated: "2026-12-21T01:29:20.942Z"
+last_activity: 2026-12-20
+last_activity_desc: Phase 3 execution started
+state_head: 9985cb2ac2863dc3fee30b003799a63e1aaad904
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 11
-  completed_plans: 7
+  completed_plans: 8
 milestone_name: Control Plane & Ecosystem Signals
 ---
 
@@ -22,14 +22,14 @@ milestone_name: Control Plane & Ecosystem Signals
 See: .planning/PROJECT.md (updated 2026-12-14)
 
 **Core value:** Accurate Pareto tier selections at a stable public JSON endpoint, with transparent provenance and an honest warning whenever the intelligence behind the picks is stale.
-**Current focus:** Phase 2 — Capabilities End-to-End
+**Current focus:** Phase 3 — Status / Health End-to-End
 
 ## Current Position
 
-Phase: 3 (Status / Health End-to-End) — READY TO EXECUTE
-Plan: Not started
+Phase: 3 (Status / Health End-to-End) — EXECUTING
+Plan: 2 of 4
 Status: Ready to execute
-Last activity: 2026-12-18 — Phase 2 complete, transitioned to Phase 3
+Last activity: 2026-12-20 — Phase 3 execution started
 
 Progress: [███░░░░░░░] 33%
 
@@ -63,6 +63,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 02 P02 | 2min | 3 tasks | 9 files |
 | Phase 02 P03 | 5min | 2 tasks | 9 files |
 | Phase 02 P04 | 2min | 1 tasks | 3 files |
+| Phase 03 P01 | 8min | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -86,6 +87,8 @@ Recent decisions affecting current work:
 - [Phase 02]: models.json capabilities project per field across snapshot -> rank -> explanation because rank.json dumps with exclude_none
 - [Phase 02]: prefer warnings resolve reasons privacy first, then capability, then not found; the explain table appends Vision/Tools/Reasoning after Turn Cost
 - [Phase 02]: Capability gate docs state the tri-state rule: only a published true proves a capability, so false/null/missing fails closed; max_output is documented as a limit.output alias with no stored twin
+- [Phase 03]: Health stored at snapshot level and projected per run via a private attr; snapshot stays v4 and diff is untouched
+- [Phase 03]: Status resolution is exact bare-id against the go breakdown only; no service interpolation, base following or fuzzy match
 
 ### Pending Todos
 
@@ -105,6 +108,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-18T23:45:14.035Z
-Stopped at: Phase 2 complete, ready to plan Phase 3
+Last session: 2026-12-21T01:29:20.846Z
+Stopped at: Completed 03-01-PLAN.md
 Resume file: None
