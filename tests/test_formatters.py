@@ -974,3 +974,34 @@ def test_render_run_settings_lines_shows_capability_gates():
     assert "vision required `False`" in filters
     assert "tools required `False`" in filters
     assert "reasoning required `False`" in filters
+
+
+def test_render_run_settings_lines_shows_health_filters():
+    settings = {
+        "profile": "general",
+        "price_basis": "blended",
+        "top_n": 1,
+        "allow_global_region": False,
+        "allow_paid_training": False,
+        "allow_free_training": False,
+        "max_retention_days": None,
+        "require_zdr": False,
+        "min_context": 0,
+        "min_output": 0,
+        "max_output_cost": None,
+        "max_burn": None,
+        "skip": [],
+        "prefer": {},
+        "exclude_outage": True,
+        "exclude_degraded": True,
+    }
+
+    (filters,) = [line for line in render_run_settings_lines(settings) if "**Filters**" in line]
+    assert "outage excluded `True`" in filters
+    assert "degraded excluded `True`" in filters
+
+    # Older select.json payloads predate the health keys: they render as not excluded.
+    legacy = {key: value for key, value in settings.items() if not key.startswith("exclude_")}
+    (filters,) = [line for line in render_run_settings_lines(legacy) if "**Filters**" in line]
+    assert "outage excluded `False`" in filters
+    assert "degraded excluded `False`" in filters

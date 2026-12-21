@@ -272,6 +272,8 @@ def render_run_settings_lines(
         f"| vision required `{settings.get('require_vision', False)}` "
         f"| tools required `{settings.get('require_tools', False)}` "
         f"| reasoning required `{settings.get('require_reasoning', False)}` "
+        f"| outage excluded `{settings.get('exclude_outage', False)}` "
+        f"| degraded excluded `{settings.get('exclude_degraded', False)}` "
         f"| min context `{settings['min_context']}` "
         f"| min output `{settings['min_output']}` "
         f"| max output cost `{settings['max_output_cost'] or 'none'}` "
