@@ -8,7 +8,7 @@ from html import escape
 from pathlib import Path
 from typing import Any, Literal
 
-from opencode_go_model_optimizer.constants import PROVIDER_ID
+from opencode_go_model_optimizer.constants import PROVIDER_ID, bare_model_id
 from opencode_go_model_optimizer.engine.tiers import STANDARD_TIERS
 from opencode_go_model_optimizer.formatters.markdown import (
     format_allowance_value,
@@ -68,7 +68,7 @@ def _model_burn_pct(m: dict[str, Any]) -> float | None:
 
 def _short_model_id(model_id: Any) -> str:
     """Return a model id without the provider prefix."""
-    return str(model_id).removeprefix(f"{PROVIDER_ID}/")
+    return bare_model_id(str(model_id))
 
 
 def _short_id(m: dict[str, Any]) -> str:
@@ -525,12 +525,6 @@ _HEALTH_KEYS = (
 )
 
 
-def _bare_id(model_id: str) -> str:
-    """Return a model id without its provider prefix (``opencode-go/x`` -> ``x``)."""
-    _, sep, bare = str(model_id).partition("/")
-    return bare if sep else str(model_id)
-
-
 def _health_row(bare_id: str, metadata: dict[str, Any]) -> dict[str, Any]:
     """Project one model's health as an explicit seven-key object.
 
@@ -664,7 +658,7 @@ def build_models_rows(
         row.update(_capability_row(snap_row, rank_row, ex))
         # Health comes from snapshot metadata by bare id, never from the whole-row
         # choice above (rank/snapshot/explanation dumps drop nulls).
-        row["health"] = _health_row(_bare_id(model_id), snapshot_metadata)
+        row["health"] = _health_row(_short_model_id(model_id), snapshot_metadata)
         rows.append(row)
     return rows
 

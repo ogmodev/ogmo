@@ -16,6 +16,7 @@ from typing import Any
 import httpx
 
 from opencode_go_model_optimizer.constants import PROG as _PROG
+from opencode_go_model_optimizer.constants import bare_model_id
 from opencode_go_model_optimizer.ingest.artificial_analysis import (
     CachedBenchmarks,
     fetch_aa_benchmarks,
@@ -92,7 +93,7 @@ def attach_health(
 ) -> list[NormalizedModel]:
     """Attach snapshot-level health to each model by exact bare id (run-scoped projection)."""
     for m in models:
-        m.health = metadata.health.get(m.id)
+        m.health = metadata.health.get(bare_model_id(m.id))
     return list(models)
 
 

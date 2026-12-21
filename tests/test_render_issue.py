@@ -485,6 +485,14 @@ def test_models_rows_carry_health() -> None:
     assert unmatched["scope"] == "unknown"
 
 
+def test_short_model_id_strips_only_the_provider_prefix() -> None:
+    from optimizer_issue.common import _short_model_id
+
+    assert _short_model_id("opencode-go/model-a") == "model-a"
+    assert _short_model_id("opencode-go/nested/model") == "nested/model"
+    assert _short_model_id("other/model") == "other/model"
+
+
 def test_health_row_tolerates_malformed_metadata() -> None:
     """A raw snapshot's unvalidated health metadata never crashes the projection."""
     from optimizer_issue.common import _health_row

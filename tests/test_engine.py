@@ -447,6 +447,21 @@ def test_health_gate_reason_matrix(state, flags):
     assert exclusion_reasons(model, criteria) == expected
 
 
+def test_attach_health_strips_only_the_provider_prefix():
+    """One bare-id rule: the known provider prefix goes, a nested path stays."""
+    nested = NormalizedModel(id="opencode-go/nested/model")
+    plain = NormalizedModel(id="plain")
+    metadata = SnapshotMetadata(
+        health={
+            "nested/model": ModelHealth(state="outage"),
+            "plain": ModelHealth(state="degraded"),
+        }
+    )
+    attach_health([nested, plain], metadata)
+    assert nested.health is not None and nested.health.state == "outage"
+    assert plain.health is not None and plain.health.state == "degraded"
+
+
 def test_health_gate_empty_health_map_passes():
     models = [
         make_model("paid", aa_iq=80.0, output=1.0, monthly_allowance=50.0),
