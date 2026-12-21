@@ -7,7 +7,6 @@ ever sent to (or echoed from) the status host.
 """
 
 import math
-from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -16,7 +15,7 @@ from pydantic import BaseModel, Field
 from opencode_go_model_optimizer.ingest.http import client_scope
 from opencode_go_model_optimizer.ingest.models import ModelHealth
 from opencode_go_model_optimizer.numbers import is_number
-from opencode_go_model_optimizer.timestamps import format_timestamp, now_iso
+from opencode_go_model_optimizer.timestamps import now_iso
 
 STATUS_URL = "https://status.opencode.ai/api/status"
 
@@ -27,7 +26,6 @@ class StatusSnapshot(BaseModel):
     health: dict[str, ModelHealth] = Field(default_factory=dict)
     fetched_at: str | None = None
     stale: bool | None = None
-    updated_at: str | None = None
 
 
 def _get_status_json(client: httpx.Client | None, url: str) -> Any:
@@ -69,13 +67,6 @@ def _positive(value: Any) -> float | None:
     except OverflowError, ValueError:
         return None
     return result if math.isfinite(result) else None
-
-
-def _epoch_ms_iso(value: Any) -> str | None:
-    """Convert a plausible epoch-millisecond int to an ISO UTC stamp (provenance only)."""
-    if type(value) is not int or not (946684800000 <= value <= 4102444800000):
-        return None
-    return format_timestamp(datetime.fromtimestamp(value / 1000, tz=UTC))
 
 
 def window_counts(payload: dict[str, Any], model_id: str) -> dict[str, int | None]:
@@ -127,7 +118,6 @@ def parse_status(payload: Any) -> StatusSnapshot:
         health=health,
         fetched_at=fetched_at,
         stale=stale if type(stale) is bool else None,
-        updated_at=_epoch_ms_iso(payload.get("updatedAt")),
     )
 
 

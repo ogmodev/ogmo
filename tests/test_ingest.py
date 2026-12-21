@@ -64,7 +64,6 @@ from opencode_go_model_optimizer.ingest.snapshot import (
 from opencode_go_model_optimizer.ingest.status import (
     STATUS_URL,
     StatusSnapshot,
-    _epoch_ms_iso,
     fetch_status,
     parse_status,
     window_counts,
@@ -2497,20 +2496,11 @@ def test_status_window_counts():
     }
 
 
-def test_status_epoch_ms_guard():
-    assert _epoch_ms_iso(1766102400000) == "2025-12-19T00:00:00Z"
-    for bad in ("1766102400000", True, 123, None):
-        assert _epoch_ms_iso(bad) is None
-
-
-def test_status_updated_at_and_ttft_are_never_load_bearing():
+def test_status_ttft_is_never_load_bearing():
     payload = _status_fixture()
     baseline = parse_status(payload)
-    assert baseline.updated_at == "2025-12-19T00:00:00Z"
-    payload["updatedAt"] = "not-a-number"
     payload["components"][0]["breakdown"][1]["speed"] = {"ttft": "bad", "tps": True}
     parsed = parse_status(payload)
-    assert parsed.updated_at is None
     assert set(parsed.health) == set(baseline.health)
     assert parsed.health["bravo-5.3"].observed_ttft_s is None
     assert parsed.health["bravo-5.3"].observed_tps is None
