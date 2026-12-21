@@ -36,6 +36,7 @@ from opencode_go_model_optimizer.engine.tiers import (
     select_tiers,
 )
 from opencode_go_model_optimizer.formatters.rank import format_rank_json
+from opencode_go_model_optimizer.formatters.select import explain_tiers
 from opencode_go_model_optimizer.ingest.models import (
     ModelHealth,
     ModelLimit,
@@ -476,6 +477,61 @@ def test_health_free_pool_gate():
     reasons = {item["model_id"]: item["reasons"] for item in gated.excluded}
     assert reasons[degraded_free.full_id] == ["health state degraded (--exclude-degraded)"]
     assert unknown_free.full_id not in reasons
+
+
+def test_health_non_scoring_invariants():
+    """Health is orthogonal metadata: permuting or removing it reproduces every ranking output."""
+    models = _get_fixture_models()
+    criteria = SelectionCriteria(plan="go")
+    sentinel = 9999.0  # health observed speed; contamination of speed_tps would be visible
+
+    def rank_fields(pool):
+        return {
+            m.id: (m.rank, m.bpe, m.effective_quality, m.speed_tps)
+            for m in rank_catalog(pool, criteria)
+        }
+
+    baseline_selection = select_tiers(models, criteria)
+    baseline_rank = rank_fields(models)
+    baseline_explain = explain_tiers(
+        baseline_selection.primary, baseline_selection.models, criteria
+    )
+
+    full_outage = {
+        m.id: ModelHealth(
+            state="outage",
+            degraded_windows_7d=56,
+            outage_windows_7d=56,
+            observed_ttft_s=12.5,
+            observed_tps=sentinel,
+            fetched_at="2026-01-01T00:00:00Z",
+            scope="model",
+        )
+        for m in models
+    }
+    sparse = {
+        m.id: ModelHealth(state="degraded", observed_tps=sentinel, scope="model")
+        for idx, m in enumerate(models)
+        if idx % 2 == 0
+    }
+
+    for health in (full_outage, sparse):
+        variant = [m.model_copy(deep=True) for m in models]
+        attach_health(variant, SnapshotMetadata(health=health))
+
+        selection = select_tiers(variant, criteria)
+        assert selection.primary == baseline_selection.primary
+        assert selection.candidates == baseline_selection.candidates
+
+        ranked = rank_fields(variant)
+        assert set(ranked) == set(baseline_rank)
+        for model_id, fields in baseline_rank.items():
+            assert ranked[model_id] == fields
+        assert all(fields[3] != sentinel for fields in ranked.values())
+
+        explained = explain_tiers(selection.primary, selection.models, criteria)
+        for tier, payload in baseline_explain.items():
+            assert explained[tier]["speed_tps"] == payload["speed_tps"]
 
 
 def test_capability_gate_free_pool():
