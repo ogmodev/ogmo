@@ -6,6 +6,7 @@ pydantic. A status failure must never block a snapshot, and no credential is
 ever sent to (or echoed from) the status host.
 """
 
+import math
 from datetime import UTC, datetime
 from typing import Any
 
@@ -60,13 +61,14 @@ def _state(value: Any) -> str:
 
 
 def _positive(value: Any) -> float | None:
-    """Coerce a positive number to float (bools and non-numbers are rejected)."""
+    """Coerce a positive number to a finite float (bools, non-numbers, non-finite rejected)."""
     if not is_number(value) or value <= 0:
         return None
     try:
-        return float(value)
+        result = float(value)
     except OverflowError, ValueError:
         return None
+    return result if math.isfinite(result) else None
 
 
 def _epoch_ms_iso(value: Any) -> str | None:

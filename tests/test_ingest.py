@@ -2453,6 +2453,13 @@ def test_status_speed_guards():
     assert _parse_speed({"tps": 42.5}).observed_tps == 42.5
 
 
+def test_status_non_finite_speed_is_unknown():
+    """Upstream ``1e400`` (parsed as inf) or NaN must never reach published JSON."""
+    for non_finite in (math.inf, -math.inf, math.nan, 1e400):
+        assert _parse_speed({"ttft": non_finite}).observed_ttft_s is None
+        assert _parse_speed({"tps": non_finite}).observed_tps is None
+
+
 def test_status_wrong_shaped_containers_are_total():
     """Valid JSON with non-list components/history parses to unknown, never TypeError."""
     assert parse_status({"components": 5}).health == {}
