@@ -38,8 +38,9 @@ Passing `--plan <id>` returns the original single-plan payload. Its fields are a
 top level of the all-plan document under the snapshot's primary plan (`go` by default), so older
 consumers keep working.
 
-`--top-n N` adds ordered `fallbacks` per tier. `--explain` adds per-tier metrics and rationale,
-plus each plan's `excluded` list of dropped models and reasons.
+`--top-n N` adds ordered `fallbacks` per tier. `--explain` adds per-tier metrics and rationale
+(including a Health column in the table formats), plus each plan's `excluded` list of dropped
+models and reasons.
 
 `--all-profiles` selects under every workload profile instead of just `--profile`. JSON nests
 a `profiles` map (profile ID to full single-plan payload) inside each plan entry, with the
@@ -131,6 +132,8 @@ These options apply to `select` and `rank`.
 | `--require-vision` | off | Only allow models whose vision capability is proven; `false`, `null` or missing fails |
 | `--require-tools` | off | Only allow models whose tool-calling capability is proven; `false`, `null` or missing fails |
 | `--require-reasoning` | off | Only allow models whose reasoning capability is proven; `false`, `null` or missing fails |
+| `--exclude-outage` | off | Exclude models whose health state is `outage`; unknown or missing health passes |
+| `--exclude-degraded` | off | Exclude models whose health state is `degraded` or `outage`; unknown or missing health passes |
 
 Privacy filters apply to every tier, including `free`, and to `--prefer` pins. A pinned model
 that fails them is ignored with a warning. Models without privacy data pass unless `--require-zdr`
@@ -141,6 +144,11 @@ Capability gates fail closed on unknown: when `--require-vision`, `--require-too
 `--require-reasoning` is set, a model whose capability is `false`, `null` or missing is excluded,
 because only a published `true` proves the capability. With no capability flag set, nothing is
 excluded for capability.
+
+Health filters fail open but are labelled: unknown or missing health passes both flags, and only
+a known `outage` state (plus `degraded` for `--exclude-degraded`) is excluded. A status feed
+outage therefore can never empty a tier. Excluded models list
+`health state <state> (--exclude-<flag>)` in their reasons.
 
 ### Selection and command-specific
 

@@ -95,6 +95,8 @@ Example single-plan payload:
     "require_vision": false,
     "require_tools": false,
     "require_reasoning": false,
+    "exclude_outage": false,
+    "exclude_degraded": false,
     "min_context": 0,
     "min_output": 0,
     "max_output_cost": null,
@@ -118,6 +120,9 @@ Example single-plan payload:
 | `benchmark_source` | `aa_live`, `aa_cache`, `aa_stale` or `none` |
 | `benchmark_error` | The AA failure reason, when present |
 | `benchmark_stats` | Request count, cache age, cooldown and remaining quota telemetry |
+| `status_source` | Health provenance: `live` (status feed fetched), `unavailable` (fetch or parse failed) or `unknown` (a payload captured before health existed) |
+| `status_fetched_at` | When the status feed was fetched, or `null` |
+| `status_stale` | The upstream stale flag from the status feed, or `null` when not published |
 
 A stale fallback sets `benchmark_source: "aa_stale"` and prints a warning to stderr. A run with
 no AA data at all still produces this block with `benchmark_source: "none"`, but paid ranking
@@ -135,6 +140,7 @@ resolved, so a consumer can compare runs without knowing the CLI defaults.
 | `allow_global_region`, `allow_paid_training`, `allow_free_training` | Privacy opt-ins |
 | `max_retention_days`, `require_zdr` | Retention filters |
 | `require_vision`, `require_tools`, `require_reasoning` | Capability gates; a model with `false`, `null` or missing capability is excluded when set |
+| `exclude_outage`, `exclude_degraded` | Health gates; unknown or missing health passes, only a known `outage` state (plus `degraded` for `exclude_degraded`) is excluded |
 | `min_context`, `min_output`, `max_output_cost`, `max_burn` | User limits |
 | `skip` | Sorted skipped model IDs |
 | `prefer` | Tier-to-model pins |
@@ -159,9 +165,30 @@ plan. Keyed by tier. Each entry includes:
 | `context` | Context window |
 | `max_output` | Output token limit, aliased from `limit.output`; a formatter alias, never a stored field |
 | `vision`, `tool_calling`, `reasoning`, `structured_output` | Capability tri-state: `true`, `false` or `null` (`null` = not published upstream) |
+| `health` | Health object with the seven keys below; unknown when the model is not monitored |
 | `requests_per_5h`, `requests_per_month` | Console request estimates, when available |
 | `privacy` | Privacy record, when available |
 | `price_multiplier`, `next_price_change` | Effective multiplier and upcoming change, when present |
+
+#### Health object
+
+`explanations.<tier>.health` is always an explicit seven-key object for every tier, including an
+empty tier:
+
+| Field | Meaning |
+| --- | --- |
+| `state` | Upstream status verbatim (`operational`, `degraded`, `outage`, ...); `"unknown"` when the model is not monitored |
+| `degraded_windows_7d` | Windows in the last 7 days where the model was degraded, or `null` when never observed |
+| `outage_windows_7d` | Windows in the last 7 days where the model was in outage, or `null` when never observed |
+| `observed_ttft_s` | Observed time to first token in seconds, or `null` |
+| `observed_tps` | Observed output tokens per second, or `null`; this is status-feed data and never feeds AA `speed_tps` |
+| `fetched_at` | When the status feed was fetched, falling back to the snapshot's `status_fetched_at` |
+| `scope` | `model` when resolved from the `go` breakdown, `unknown` otherwise |
+
+Health is orthogonal metadata: it never changes BPE, Pareto position or `speed_tps`. A status
+failure leaves every model `"unknown"` and never fails the command.
+The published `schema_version` stays `1`, and the snapshot schema stays v4: health is additive
+metadata with defaults.
 
 #### Privacy record
 
@@ -199,8 +226,8 @@ benchmarks for a paid tier.
 Without `--plan`, one table covers every plan: `Plan`, `Tier`, `Model ID`, `Model Name`,
 `Allowance`, `Output Cost`, `Context`. With `--plan`, the table keeps the single-plan columns
 `Tier`, `Model ID`, `Model Name`, `Allowance (<plan>)`, `Output Cost`, `Context`. With
-`--explain`, adds `IQ`, `BPE`, `Burn %`, `Turn Cost`, `Vision`, `Tools`, `Reasoning`, and
-`Price x` when any selected model has a multiplier.
+`--explain`, adds `IQ`, `BPE`, `Burn %`, `Turn Cost`, `Vision`, `Tools`, `Reasoning`, `Health`,
+and `Price x` when any selected model has a multiplier.
 
 ### `compact`
 
@@ -320,7 +347,7 @@ They appear at the top level of `select` and `rank` JSON, in both snapshots in `
 | --- | --- |
 | `select.json` | All-plan, all-profile consumer payload from `select --format json --explain --top-n 3 --all-profiles` |
 | `rank.json` | Every available model ranked by Pareto metrics |
-| `models.json` | Every catalogue model with `model_id`, `name`, `status`, `tiers`, `aa_ranking`, `rank`, `reason` and the capability keys `vision`, `tool_calling`, `reasoning`, `structured_output`, `max_output` |
+| `models.json` | Every catalogue model with `model_id`, `name`, `status`, `tiers`, `aa_ranking`, `rank`, `reason`, the capability keys `vision`, `tool_calling`, `reasoning`, `structured_output`, `max_output`, and the seven-key `health` object |
 | `plans/go.json`, `plans/go-plus.json`, `plans/go-teams.json` | Per-plan aliases derived from `select.json`, with top-3 choices per tier |
 | `snapshot.json` | Normalized ingest snapshot |
 | `free-matrix.json` | Free pick under each privacy and region flag combination |
