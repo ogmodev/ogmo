@@ -36,7 +36,7 @@ def format_capability(value: bool | None) -> str:
 def format_health(m: NormalizedModel) -> str:
     """Render a model's health compactly; unknown is visibly distinct from healthy."""
     health = m.health
-    if health is None or health.state == "unknown":
+    if health is None or not health.state or health.state == "unknown":
         return "?"
     return {"operational": "ok", "degraded": "deg", "outage": "out"}.get(health.state, health.state)
 

@@ -609,7 +609,9 @@ def test_health_table_column():
     degraded.health = ModelHealth(state="degraded")
     outage = make_model("health-outage")
     outage.health = ModelHealth(state="outage")
-    models = [absent, unknown, operational, degraded, outage]
+    empty_state = make_model("health-empty")
+    empty_state.health = ModelHealth(state="")
+    models = [absent, unknown, operational, degraded, outage, empty_state]
     tiers = {f"tier-{index}": m.full_id for index, m in enumerate(models)}
 
     table = format_select_table(tiers, models, explain=True)
@@ -628,6 +630,7 @@ def test_health_table_column():
     assert cells_by_id[operational.full_id][health_col] == "ok"
     assert cells_by_id[degraded.full_id][health_col] == "deg"
     assert cells_by_id[outage.full_id][health_col] == "out"
+    assert cells_by_id[empty_state.full_id][health_col] == "?"  # never a blank cell
     assert cells_by_id[unknown.full_id][health_col] != cells_by_id[operational.full_id][health_col]
 
     all_plans = format_select_all_table({"go": (tiers, models)}, explain=True)
