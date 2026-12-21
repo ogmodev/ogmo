@@ -6,6 +6,7 @@ pydantic. A status failure must never block a snapshot, and no credential is
 ever sent to (or echoed from) the status host.
 """
 
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -13,7 +14,8 @@ from pydantic import BaseModel, Field
 
 from opencode_go_model_optimizer.ingest.http import client_scope
 from opencode_go_model_optimizer.ingest.models import ModelHealth
-from opencode_go_model_optimizer.timestamps import now_iso
+from opencode_go_model_optimizer.numbers import is_number
+from opencode_go_model_optimizer.timestamps import format_timestamp, now_iso
 
 STATUS_URL = "https://status.opencode.ai/api/status"
 
@@ -54,6 +56,39 @@ def _state(value: Any) -> str:
     return value.strip() if isinstance(value, str) and value.strip() else "unknown"
 
 
+def _positive(value: Any) -> float | None:
+    """Coerce a positive number to float (bools and non-numbers are rejected)."""
+    return float(value) if is_number(value) and value > 0 else None
+
+
+def _epoch_ms_iso(value: Any) -> str | None:
+    """Convert a plausible epoch-millisecond int to an ISO UTC stamp (provenance only)."""
+    if type(value) is not int or not (946684800000 <= value <= 4102444800000):
+        return None
+    return format_timestamp(datetime.fromtimestamp(value / 1000, tz=UTC))
+
+
+def window_counts(payload: dict[str, Any], model_id: str) -> dict[str, int | None]:
+    """7-day degraded/outage window counts for one model, or None when never observed.
+
+    Only history buckets that actually list the model are counted; absent buckets
+    are never treated as operational.
+    """
+    seen = degraded = outage = 0
+    for bucket in payload.get("history") or []:
+        models = bucket.get("models") if isinstance(bucket, dict) else None
+        go_models = models.get("go") if isinstance(models, dict) else None
+        if not isinstance(go_models, dict) or model_id not in go_models:
+            continue
+        seen += 1
+        state = go_models[model_id]
+        degraded += state == "degraded"
+        outage += state == "outage"
+    if not seen:
+        return {"degraded_windows_7d": None, "outage_windows_7d": None}
+    return {"degraded_windows_7d": degraded, "outage_windows_7d": outage}
+
+
 def parse_status(payload: Any) -> StatusSnapshot:
     """Normalize a status payload into per-model health keyed by bare model id."""
     if not isinstance(payload, dict):
@@ -64,16 +99,22 @@ def parse_status(payload: Any) -> StatusSnapshot:
         model_id = entry.get("id")
         if not isinstance(model_id, str) or not model_id or model_id in health:
             continue
+        speed = entry.get("speed") if isinstance(entry.get("speed"), dict) else {}
+        ttft = _positive(speed.get("ttft"))
         health[model_id] = ModelHealth(
             state=_state(entry.get("status")),
+            observed_ttft_s=round(ttft / 1000, 3) if ttft is not None else None,
+            observed_tps=_positive(speed.get("tps")),
             fetched_at=fetched_at,
             scope="model",
+            **window_counts(payload, model_id),
         )
     stale = payload.get("stale")
     return StatusSnapshot(
         health=health,
         fetched_at=fetched_at,
         stale=stale if type(stale) is bool else None,
+        updated_at=_epoch_ms_iso(payload.get("updatedAt")),
     )
 
 

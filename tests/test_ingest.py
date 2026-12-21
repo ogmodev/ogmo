@@ -36,6 +36,7 @@ from opencode_go_model_optimizer.ingest.docs import (
     parse_table_rows,
 )
 from opencode_go_model_optimizer.ingest.models import (
+    ModelHealth,
     ModelLimit,
     NormalizedModel,
     Privacy,
@@ -60,7 +61,7 @@ from opencode_go_model_optimizer.ingest.snapshot import (
     save_cached_snapshot,
     save_snapshot,
 )
-from opencode_go_model_optimizer.ingest.status import parse_status
+from opencode_go_model_optimizer.ingest.status import _epoch_ms_iso, parse_status, window_counts
 from opencode_go_model_optimizer.timestamps import format_timestamp
 from tests.conftest import (
     CATALOGUE_HTTP_DATA,
@@ -2381,3 +2382,89 @@ def test_status_health_reaches_select_explanation(tmp_path, capsys):
     assert free["observed_ttft_s"] is None
     assert free["observed_tps"] is None
     assert free["fetched_at"] == data["snapshot"]["status_fetched_at"]
+
+
+def test_status_parse_near_match_and_base_unknown():
+    health = parse_status(_status_fixture()).health
+    assert "oscar-5" not in health  # only oscar-5-pro exists
+    assert "golf-3" not in health  # appears only as another entry's base
+    service_only = {
+        "components": [{"service": "go", "status": "degraded", "breakdown": []}],
+    }
+    assert parse_status(service_only).health == {}  # service state is never interpolated
+
+
+def test_status_parse_state_passthrough_and_junk():
+    health = parse_status(_status_fixture()).health
+    assert health["delta-contributor"].state == "maintenance"  # verbatim, never rewritten
+    payload = {
+        "components": [
+            {
+                "service": "go",
+                "breakdown": [
+                    "not-a-dict",
+                    {"id": 7, "status": "operational"},
+                    {"id": "num-state", "status": 3},
+                    {"id": "dup", "status": "operational"},
+                    {"id": "dup", "status": "outage"},
+                ],
+            }
+        ]
+    }
+    parsed = parse_status(payload).health
+    assert set(parsed) == {"num-state", "dup"}
+    assert parsed["num-state"].state == "unknown"
+    assert parsed["dup"].state == "operational"  # first entry wins
+
+
+def _parse_speed(speed: dict) -> ModelHealth:
+    payload = {
+        "components": [
+            {"service": "go", "breakdown": [{"id": "m", "status": "operational", "speed": speed}]}
+        ]
+    }
+    return parse_status(payload).health["m"]
+
+
+def test_status_speed_guards():
+    assert _parse_speed({"ttft": 1788}).observed_ttft_s == 1.788  # upstream is milliseconds
+    for bad_ttft in ("bad", True, 0, -5):
+        assert _parse_speed({"ttft": bad_ttft}).observed_ttft_s is None
+    for bad_tps in (True, 0, "fast"):
+        assert _parse_speed({"tps": bad_tps}).observed_tps is None
+    assert _parse_speed({"tps": 42.5}).observed_tps == 42.5
+
+
+def test_status_window_counts():
+    payload = _status_fixture()
+    assert window_counts(payload, "bravo-5.3") == {
+        "degraded_windows_7d": 4,
+        "outage_windows_7d": 1,
+    }
+    assert window_counts(payload, "alpha-flash") == {
+        "degraded_windows_7d": 0,
+        "outage_windows_7d": 0,
+    }
+    assert window_counts(payload, "charlie-4.7") == {
+        "degraded_windows_7d": None,
+        "outage_windows_7d": None,
+    }
+
+
+def test_status_epoch_ms_guard():
+    assert _epoch_ms_iso(1766102400000) == "2025-12-19T00:00:00Z"
+    for bad in ("1766102400000", True, 123, None):
+        assert _epoch_ms_iso(bad) is None
+
+
+def test_status_updated_at_and_ttft_are_never_load_bearing():
+    payload = _status_fixture()
+    baseline = parse_status(payload)
+    assert baseline.updated_at == "2025-12-19T00:00:00Z"
+    payload["updatedAt"] = "not-a-number"
+    payload["components"][0]["breakdown"][1]["speed"] = {"ttft": "bad", "tps": True}
+    parsed = parse_status(payload)
+    assert parsed.updated_at is None
+    assert set(parsed.health) == set(baseline.health)
+    assert parsed.health["bravo-5.3"].observed_ttft_s is None
+    assert parsed.health["bravo-5.3"].observed_tps is None
