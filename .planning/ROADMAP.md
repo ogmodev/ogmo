@@ -83,14 +83,14 @@ Plans:
   3. `--exclude-outage` excludes models whose health state is outage and `--exclude-degraded` excludes degraded and outage models, each recorded in `excluded[].reasons`; a model with `state: "unknown"` passes both flags (fail-open-but-labelled), so killing the status feed cannot empty a tier.
   4. Pareto invariant: permuting or removing all health data from the fixture snapshot produces identical tiers, BPE task/rank outputs, and paid picks except for the health metadata itself; status `observed_tps` never appears in the AA `speed_tps` ranking input.
   5. Health mapping is exact-id against the `go` component breakdown only — a catalogue id that appears solely under another component (or only as a near-match name) resolves to `unknown`, never to that component's state.
-**Plans**: 1/4 plans executed
+**Plans**: 2/4 plans executed
 
 Plans:
 **Wave 1**
 - [x] 03-01-PLAN.md — Tracer: status feed → snapshot health metadata → run-scoped attach → explanations health; parser completeness; degradation matrix (REQ-004)
 
 **Wave 2** *(blocked on Wave 1)*
-- [ ] 03-02-PLAN.md — Tracer: `--exclude-outage` through both filter paths; `--exclude-degraded` reason matrix; free-pool/prefer/gate-error/unavailable equivalence (REQ-005)
+- [x] 03-02-PLAN.md — Tracer: `--exclude-outage` through both filter paths; `--exclude-degraded` reason matrix; free-pool/prefer/gate-error/unavailable equivalence (REQ-005)
 
 **Wave 3** *(blocked on Wave 2)*
 - [ ] 03-03-PLAN.md — models.json health rows + fixture-refresh cleanup; `--explain` Health column; Run Settings filter echo (REQ-004, REQ-005)
@@ -141,7 +141,7 @@ One sanctioned overlap: Phase 3 may run in parallel with Phase 2 after the Phase
 |-------|----------------|--------|-----------|
 | 1. Baseline — Live Contracts & Repo Relocation | 3/3 | Complete    | 2026-12-18 |
 | 2. Capabilities End-to-End | 4/4 | Complete    | 2026-12-18 |
-| 3. Status / Health End-to-End | 1/4 | In Progress | - |
+| 3. Status / Health End-to-End | 2/4 | In Progress | - |
 | 4. Token Profiles & requests_per_week | 0/TBD | Not started | - |
 | 5. Free-Matrix ZDR Fields & Consumer Recipes | 0/TBD | Not started | - |
 | 6. Frozen v1 Schemas | 0/TBD | Not started | - |
