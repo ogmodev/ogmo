@@ -18,7 +18,11 @@ from pathlib import Path
 from typing import Any
 
 from opencode_go_model_optimizer.engine.criteria import SelectionCriteria
-from opencode_go_model_optimizer.engine.tiers import select_tiers
+from opencode_go_model_optimizer.engine.tiers import (
+    BenchmarksUnavailableError,
+    CapabilityGateError,
+    select_tiers,
+)
 from opencode_go_model_optimizer.ingest.models import Privacy, effective_plan
 from opencode_go_model_optimizer.ingest.snapshot import attach_health, load_snapshot, plan_models
 
@@ -75,7 +79,12 @@ def build_rows(
         # Fresh deep copy per combo: exactly like an independent CLI invocation.
         models = attach_health(plan_models(snap.models, resolved), snap.metadata)
         criteria = SelectionCriteria(plan=resolved, at=at or datetime.now(UTC), **overrides)
-        selection = select_tiers(models, criteria)
+        try:
+            selection = select_tiers(models, criteria)
+        except BenchmarksUnavailableError, CapabilityGateError:
+            # A failed combo is data, not a process failure: keep every key, values null.
+            rows.append(FreeMatrixRow(label, flags, None, **_zdr_fields(None)))
+            continue
         pick = selection.primary.get("free") or None
         picked = by_full_id.get(pick) if pick else None
         privacy = picked.privacy if picked else None

@@ -13,8 +13,10 @@ from pathlib import Path
 import pytest
 
 from opencode_go_model_optimizer import cli_parser
+from opencode_go_model_optimizer.ingest.models import Privacy
 from opencode_go_model_optimizer.ingest.snapshot import load_snapshot
 from tests.conftest import load_script, run_cli_json
+from tests.factories import make_model, write_snapshot
 
 _ROOT = Path(__file__).resolve().parents[1]
 _SCRIPT_PATH = _ROOT / "scripts" / "build_free_matrix.py"
@@ -102,3 +104,104 @@ def test_cli_writes_bare_array(tmp_path: Path) -> None:
     assert isinstance(payload, list)
     assert len(payload) == len(_MOD.COMBOS)
     assert all(set(row) == set(_KEYS) for row in payload)
+
+
+def test_tristate_passthrough(tmp_path: Path) -> None:
+    paid = make_model("paid", output=1.0, monthly_allowance=15.0, aa_iq=80.0)
+    rows_by_zdr = {}
+    for zdr in (True, False, None):
+        free = make_model(
+            "free-a",
+            privacy=Privacy(zdr=zdr, trains_on_data=True, retention_days=0, limited_regions=False),
+        )
+        snap = write_snapshot(tmp_path / f"snap-{zdr}.json", [paid, free])
+        rows = {row.label: row for row in _MOD.build_rows(snap, "go", at=_AT)}
+        rows_by_zdr[zdr] = rows
+        assert rows["Allow free training"].zdr_eligible is zdr
+        # The default combo excludes a free model that trains on data: no pick, no verdict.
+        default = rows["Default (no training, region locked)"]
+        assert default.model_id is None
+        assert default.zdr_eligible is None
+    # The fields are independent, not composite: training stays True beside proven ZDR.
+    assert rows_by_zdr[True]["Allow free training"].trains_on_data is True
+
+
+def test_failure_row_all_null(tmp_path: Path) -> None:
+    snap = write_snapshot(
+        tmp_path / "snapshot.json",
+        [make_model("paid-unbenchmarked", output=1.0, monthly_allowance=15.0)],
+    )
+    rows = _MOD.build_rows(snap, "go", at=_AT)
+    assert rows
+    for row in rows:
+        assert row.model_id is None
+        assert (
+            row.zdr_eligible,
+            row.trains_on_data,
+            row.retention_days,
+            row.limited_regions,
+        ) == (None, None, None, None)
+
+
+def test_empty_free_pick_is_null_model_id(tmp_path: Path) -> None:
+    snap = write_snapshot(
+        tmp_path / "snapshot.json",
+        [make_model("paid", output=1.0, monthly_allowance=15.0, aa_iq=80.0)],
+    )
+    rows = _MOD.build_rows(snap, "go", at=_AT)
+    assert rows
+    for row in rows:
+        assert row.model_id is None
+
+
+def test_no_privacy_record_yields_null_zdr_fields(tmp_path: Path) -> None:
+    snap = write_snapshot(
+        tmp_path / "snapshot.json",
+        [
+            make_model("paid", output=1.0, monthly_allowance=15.0, aa_iq=80.0),
+            make_model("free-a", privacy=None),
+        ],
+    )
+    rows = _MOD.build_rows(snap, "go", at=_AT)
+    assert rows
+    for row in rows:
+        assert row.model_id == "opencode-go/free-a"
+        assert row.zdr_eligible is None
+        assert row.trains_on_data is None
+        assert row.retention_days is None
+        # Never the model's False default: an absent record is unknown.
+        assert row.limited_regions is None
+
+
+def test_no_sentinel_strings_and_key_set_equality(tmp_path: Path) -> None:
+    ok_snap = write_snapshot(
+        tmp_path / "ok.json",
+        [
+            make_model("paid", output=1.0, monthly_allowance=15.0, aa_iq=80.0),
+            make_model(
+                "free-a",
+                privacy=Privacy(
+                    zdr=True, trains_on_data=False, retention_days=0, limited_regions=True
+                ),
+            ),
+        ],
+    )
+    failed_snap = write_snapshot(
+        tmp_path / "failed.json",
+        [make_model("paid-unbenchmarked", output=1.0, monthly_allowance=15.0)],
+    )
+    rows = [
+        asdict(row)
+        for row in (
+            *_MOD.build_rows(ok_snap, "go", at=_AT),
+            *_MOD.build_rows(failed_snap, "go", at=_AT),
+        )
+    ]
+    text = json.dumps(rows)
+    for sentinel in ("Error", "None"):
+        assert sentinel not in text
+    for row in rows:
+        assert set(row) == set(_KEYS)
+        for key in ("zdr_eligible", "trains_on_data", "retention_days", "limited_regions"):
+            assert not isinstance(row[key], str)
+        assert row["model_id"] is None or row["model_id"] == "opencode-go/free-a"
