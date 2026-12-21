@@ -287,6 +287,7 @@ def _criteria_from_args(args: argparse.Namespace) -> SelectionCriteria:
         require_tools=args.require_tools,
         require_reasoning=args.require_reasoning,
         exclude_outage=args.exclude_outage,
+        exclude_degraded=args.exclude_degraded,
         min_context=args.min_context,
         min_output=args.min_output,
         max_output_cost=args.max_output_cost,

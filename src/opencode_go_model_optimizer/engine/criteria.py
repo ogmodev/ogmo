@@ -30,6 +30,7 @@ class SelectionCriteria:
     require_tools: bool = False
     require_reasoning: bool = False
     exclude_outage: bool = False
+    exclude_degraded: bool = False
     min_context: int = 0
     min_output: int = 0
     max_output_cost: float | None = None
@@ -106,6 +107,7 @@ def active_capability_gates(c: SelectionCriteria) -> list[str]:
 # unknown/missing state can never empty a tier.
 _HEALTH_GATES: tuple[tuple[str, frozenset[str], str], ...] = (
     ("exclude_outage", frozenset({"outage"}), "outage"),
+    ("exclude_degraded", frozenset({"degraded", "outage"}), "degraded"),
 )
 
 

@@ -134,6 +134,7 @@ def settings_payload(criteria: SelectionCriteria) -> dict[str, Any]:
         "require_tools": criteria.require_tools,
         "require_reasoning": criteria.require_reasoning,
         "exclude_outage": criteria.exclude_outage,
+        "exclude_degraded": criteria.exclude_degraded,
         "min_context": criteria.min_context,
         "min_output": criteria.min_output,
         "max_output_cost": criteria.max_output_cost,

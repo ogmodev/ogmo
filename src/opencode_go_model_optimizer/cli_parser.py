@@ -260,6 +260,11 @@ def _build_parent_parsers() -> tuple[
         action="store_true",
         help="Exclude models whose health state is outage (unknown health passes)",
     )
+    filt.add_argument(
+        "--exclude-degraded",
+        action="store_true",
+        help="Exclude models whose health state is degraded or outage (unknown health passes)",
+    )
 
     return plan, select_plan, aa, ranking, price, filt
 

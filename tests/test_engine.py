@@ -42,10 +42,16 @@ from opencode_go_model_optimizer.ingest.models import (
     NormalizedModel,
     Privacy,
     RequestEstimate,
+    SnapshotMetadata,
     TokenCost,
     classify_catalog_model,
 )
-from opencode_go_model_optimizer.ingest.snapshot import apply_plan, load_snapshot, plan_models
+from opencode_go_model_optimizer.ingest.snapshot import (
+    apply_plan,
+    attach_health,
+    load_snapshot,
+    plan_models,
+)
 from tests.conftest import FIXTURES_DIR
 from tests.factories import (
     attach_general_mix_estimates,
@@ -407,6 +413,53 @@ def test_health_gate_outage_reason():
     # With no flag the outage model is a normal candidate.
     assert health_reasons(outage, SelectionCriteria()) == []
     assert exclusion_reasons(outage, SelectionCriteria()) == []
+
+
+_HEALTH_FLAG_COMBOS = [
+    (),
+    ("exclude_outage",),
+    ("exclude_degraded",),
+    ("exclude_outage", "exclude_degraded"),
+]
+
+
+@pytest.mark.parametrize(
+    "flags", _HEALTH_FLAG_COMBOS, ids=lambda flags: "+".join(flags) or "none"
+)
+@pytest.mark.parametrize(
+    "state", ["operational", "degraded", "outage", "maintenance", "unknown", None]
+)
+def test_health_gate_reason_matrix(state, flags):
+    model = make_model("subject", aa_iq=80.0, output=1.0, monthly_allowance=50.0)
+    if state is not None:
+        model.health = ModelHealth(state=state)
+    criteria = SelectionCriteria(**dict.fromkeys(flags, True))
+
+    expected: list[str] = []
+    if state == "outage":
+        if "exclude_outage" in flags:
+            expected.append("health state outage (--exclude-outage)")
+        if "exclude_degraded" in flags:
+            expected.append("health state outage (--exclude-degraded)")
+    elif state == "degraded" and "exclude_degraded" in flags:
+        expected.append("health state degraded (--exclude-degraded)")
+
+    assert health_reasons(model, criteria) == expected
+    assert exclusion_reasons(model, criteria) == expected
+
+
+def test_health_gate_empty_health_map_passes():
+    models = [
+        make_model("paid", aa_iq=80.0, output=1.0, monthly_allowance=50.0),
+        make_model("free", release_date="2026-12-01"),
+    ]
+    attach_health(models, SnapshotMetadata(health={}))
+    baseline = select_tiers(models, SelectionCriteria())
+
+    for flags in _HEALTH_FLAG_COMBOS:
+        selection = select_tiers(models, SelectionCriteria(**dict.fromkeys(flags, True)))
+        assert selection.primary == baseline.primary
+        assert selection.excluded == []
 
 
 def test_capability_gate_free_pool():
