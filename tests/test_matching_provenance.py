@@ -18,6 +18,7 @@ from opencode_go_model_optimizer.ingest.snapshot import (
     fetch_and_build_snapshot,
     load_snapshot,
 )
+from opencode_go_model_optimizer.ingest.status import STATUS_URL
 from tests.conftest import CATALOGUE_HTTP_DATA as OC
 from tests.conftest import FIXTURES_DIR as FIX
 from tests.conftest import MDX_TEXT as MDX
@@ -155,12 +156,14 @@ def test_source_provenance_records_digests_not_bodies():
         snap = fetch_and_build_snapshot(plan="go", client=client)
     assert client.event_hooks["response"] == []  # hook removed again
     sources = snap.metadata.sources
-    assert set(sources) == {"catalogue", "docs", "models_dev"}
+    assert set(sources) == {"catalogue", "docs", "models_dev", "status"}
     assert sources["docs"]["status"] == 200
     assert sources["docs"]["url"] == DOCS_URL
     assert sources["docs"]["sha256"] == hashlib.sha256(mdx_bytes).hexdigest()
     assert sources["docs"]["bytes"] == len(mdx_bytes)
     assert sources["models_dev"]["bytes"] == 2
+    assert sources["status"]["url"] == STATUS_URL
+    assert sources["status"]["status"] == 500  # the handler's fallback
     dumped = snap.model_dump_json()
     assert "Alpha Max" in dumped  # model data present
     assert MDX[:200] not in dumped  # but never the raw body

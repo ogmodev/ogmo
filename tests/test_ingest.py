@@ -61,15 +61,25 @@ from opencode_go_model_optimizer.ingest.snapshot import (
     save_cached_snapshot,
     save_snapshot,
 )
-from opencode_go_model_optimizer.ingest.status import _epoch_ms_iso, parse_status, window_counts
+from opencode_go_model_optimizer.ingest.status import (
+    STATUS_URL,
+    StatusSnapshot,
+    _epoch_ms_iso,
+    fetch_status,
+    parse_status,
+    window_counts,
+)
 from opencode_go_model_optimizer.timestamps import format_timestamp
 from tests.conftest import (
     CATALOGUE_HTTP_DATA,
     FIXTURES_DIR,
     MDX_TEXT,
     TEST_CONSOLE_PROFILES,
+    create_temp_snapshot,
+    isolated_env,
     mock_http_client,
     patched_sources,
+    run_cli_capture,
     run_cli_json,
 )
 from tests.factories import make_model
@@ -2103,6 +2113,10 @@ def test_fetch_and_build_snapshot_uses_and_populates_aa_cache(tmp_path):
             "opencode_go_model_optimizer.ingest.snapshot.fetch_aa_benchmarks",
             side_effect=fake_live,
         ) as mock_aa,
+        patch(
+            "opencode_go_model_optimizer.ingest.snapshot.fetch_status",
+            return_value=StatusSnapshot(),
+        ),
     ):
         snap_live = fetch_and_build_snapshot(plan="go", aa_cache_ttl=86400)
         assert mock_aa.call_count == 1
@@ -2292,6 +2306,10 @@ def test_fetch_and_build_snapshot_infinite_aa_ttl_any_age_then_live(tmp_path):
             "opencode_go_model_optimizer.ingest.snapshot.fetch_aa_benchmarks",
             side_effect=fake_live,
         ) as mock_aa,
+        patch(
+            "opencode_go_model_optimizer.ingest.snapshot.fetch_status",
+            return_value=StatusSnapshot(),
+        ),
     ):
         cache_path = save_cached_aa_benchmarks(cached_data)
         assert cache_path is not None
@@ -2468,3 +2486,103 @@ def test_status_updated_at_and_ttft_are_never_load_bearing():
     assert set(parsed.health) == set(baseline.health)
     assert parsed.health["bravo-5.3"].observed_ttft_s is None
     assert parsed.health["bravo-5.3"].observed_tps is None
+
+
+def _status_timeout(request: httpx.Request) -> httpx.Response:
+    raise httpx.ReadTimeout("timed out", request=request)
+
+
+@pytest.mark.parametrize(
+    "handler",
+    [
+        lambda request: httpx.Response(404, text="<html>not found</html>"),
+        lambda request: httpx.Response(500),
+        lambda request: httpx.Response(
+            200, text='{"components": []}', headers={"content-type": "text/html"}
+        ),
+        lambda request: httpx.Response(
+            200, text="{not json", headers={"content-type": "application/json"}
+        ),
+        _status_timeout,
+    ],
+    ids=["404-html", "500", "wrong-content-type", "invalid-json", "timeout"],
+)
+def test_status_unavailable_degrades(handler):
+    errors: list[str] = []
+    client = mock_http_client(handler)
+    with patch.dict(os.environ, isolated_env(), clear=True):
+        assert fetch_status(client=client, errors=errors) is None
+    assert errors
+    joined = " ".join(errors)
+    for forbidden in ("x-api-key", "authorization", "<html>", "not found", "components"):
+        assert forbidden not in joined
+
+
+def test_status_no_credentials():
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return httpx.Response(
+            200, json={"stale": False, "components": [{"service": "go", "breakdown": []}]}
+        )
+
+    client = mock_http_client(handler)
+    with patch.dict(os.environ, isolated_env(AA_API_KEY="secret-key"), clear=True):
+        snapshot = fetch_status(client=client)
+    assert snapshot is not None
+    assert len(captured) == 1
+    assert "x-api-key" not in captured[0].headers
+    assert "authorization" not in captured[0].headers
+    assert str(captured[0].url) == STATUS_URL
+
+
+def test_status_snapshot_roundtrip(tmp_path, capsys):
+    model = make_model("bravo-5.3", input=1.0, output=2.0, plan_allowances={"go": 100.0})
+    status = parse_status(_status_fixture())
+    with patched_sources([model], status=status):
+        snap = fetch_and_build_snapshot(plan="go")
+    path = tmp_path / "snapshot.json"
+    save_snapshot(snap, path)
+
+    loaded = load_snapshot(path)
+    assert loaded.schema_version == 4
+    assert loaded.metadata.health == snap.metadata.health
+    assert loaded.metadata.health["bravo-5.3"].state == "degraded"
+    assert loaded.metadata.status_source == "live"
+    assert loaded.metadata.status_fetched_at == status.fetched_at
+    assert loaded.metadata.status_stale is False
+
+    legacy = load_snapshot(FIXTURES_DIR / "live_snapshot.json")
+    assert legacy.metadata.health == {}
+    assert legacy.metadata.status_source == "unknown"
+
+    out = tmp_path / "outage.json"
+    with patched_sources([model], status=None):
+        run_cli_capture(capsys, "fetch", "--out", str(out))
+    saved = load_snapshot(out)
+    assert saved.metadata.status_source == "unavailable"
+    assert saved.metadata.health == {}
+    assert saved.metadata.status_fetched_at is None
+    unavailable = [w for w in saved.warnings if w.startswith("OpenCode status feed unavailable")]
+    assert len(unavailable) == 1
+
+
+@pytest.mark.parametrize(("transient", "expected"), [(True, 4), (False, 1)])
+def test_status_outage_preserves_exit_codes(tmp_path, capsys, transient, expected):
+    path = create_temp_snapshot(tmp_path)
+    snap = load_snapshot(path)
+    snap.metadata.status_source = "unavailable"
+    snap.metadata.health = {}
+    snap.metadata.status_fetched_at = None
+    snap.metadata.benchmark_error = (
+        "rate limited" if transient else "Artificial Analysis returned HTTP 401 (invalid key)"
+    )
+    snap.metadata.benchmark_error_transient = transient
+    for m in snap.models:
+        m.aa_iq = None
+        m.aa_engineering = None
+        m.aa_categories = {}
+    save_snapshot(snap, path)
+
+    run_cli_capture(capsys, "select", "--snapshot", str(path), expect=expected)
