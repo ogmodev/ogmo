@@ -105,9 +105,9 @@ def active_capability_gates(c: SelectionCriteria) -> list[str]:
 
 # Health gates are deliberately fail-open: only KNOWN-bad states match, and an
 # unknown/missing state can never empty a tier.
-_HEALTH_GATES: tuple[tuple[str, frozenset[str], str], ...] = (
-    ("exclude_outage", frozenset({"outage"}), "outage"),
-    ("exclude_degraded", frozenset({"degraded", "outage"}), "degraded"),
+_HEALTH_GATES: tuple[tuple[str, frozenset[str]], ...] = (
+    ("exclude_outage", frozenset({"outage"})),
+    ("exclude_degraded", frozenset({"degraded", "outage"})),
 )
 
 
@@ -119,14 +119,14 @@ def health_reasons(m: NormalizedModel, c: SelectionCriteria) -> list[str]:
         return []
     return [
         f"health state {state} (--{flag.replace('_', '-')})"
-        for flag, states, _ in _HEALTH_GATES
+        for flag, states in _HEALTH_GATES
         if getattr(c, flag) and state in states
     ]
 
 
 def active_health_gates(c: SelectionCriteria) -> list[str]:
     """Return the CLI option name of every active health gate, in gate order."""
-    return [f"--{flag.replace('_', '-')}" for flag, _, _ in _HEALTH_GATES if getattr(c, flag)]
+    return [f"--{flag.replace('_', '-')}" for flag, _ in _HEALTH_GATES if getattr(c, flag)]
 
 
 def is_eligible_free(m: NormalizedModel, plan: str = DEFAULT_PLAN) -> bool:
