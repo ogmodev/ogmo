@@ -1,5 +1,7 @@
 """Structural contract checks against the real sources. No hardcoded real values."""
 
+import warnings
+
 import pytest
 
 from opencode_go_model_optimizer.engine.criteria import SelectionCriteria, exclusion_reasons
@@ -10,8 +12,10 @@ from opencode_go_model_optimizer.engine.tiers import (
     select_tiers,
 )
 from opencode_go_model_optimizer.ingest.docs import parse_privacy
+from opencode_go_model_optimizer.ingest.http import client_scope
 from opencode_go_model_optimizer.ingest.models import PLANS
 from opencode_go_model_optimizer.ingest.snapshot import plan_models
+from opencode_go_model_optimizer.ingest.status import STATUS_URL
 
 pytestmark = pytest.mark.live
 
@@ -97,7 +101,38 @@ def test_source_provenance_is_recorded(live_snapshot):
     sources = live_snapshot.metadata.sources
     assert {"catalogue", "docs", "models_dev"} <= set(sources)
     for name, src in sources.items():
+        if name == "status":
+            continue  # upstream status weather must not fail the live job
         assert src["status"] == 200 and len(src["sha256"]) == 64 and src["bytes"] > 0, name
+    # A transport failure records no status entry at all, so assert shape only when present.
+    if "status" in sources:
+        src = sources["status"]
+        assert src["url"] == STATUS_URL
+        assert isinstance(src["status"], int)
+
+
+def test_status_feed_is_json(live_snapshot):
+    """The status feed is reachable JSON with the expected structural keys (never values)."""
+    with client_scope(None) as http:
+        response = http.get(STATUS_URL)
+    if response.status_code >= 500:
+        pytest.skip("status feed temporarily failing")
+    assert response.status_code == 200, "status host/path moved"
+    content_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
+    assert content_type == "application/json"
+
+    payload = response.json()
+    assert isinstance(payload.get("components"), list)
+    go_ids = {
+        entry["id"]
+        for component in payload["components"]
+        if isinstance(component, dict) and component.get("service") == "go"
+        for entry in (component.get("breakdown") or [])
+        if isinstance(entry, dict) and isinstance(entry.get("id"), str)
+    }
+    catalogue_ids = {m.id for m in live_snapshot.models}
+    if not go_ids & catalogue_ids:
+        warnings.warn("go breakdown and catalogue share no ids (upstream rotation?)", stacklevel=1)
 
 
 def test_console_profiles_are_fetched_for_api_models(live_snapshot):
