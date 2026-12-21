@@ -33,6 +33,14 @@ def format_capability(value: bool | None) -> str:
     return "yes" if value else "no"
 
 
+def format_health(m: NormalizedModel) -> str:
+    """Render a model's health compactly; unknown is visibly distinct from healthy."""
+    health = m.health
+    if health is None or health.state == "unknown":
+        return "?"
+    return {"operational": "ok", "degraded": "deg", "outage": "out"}.get(health.state, health.state)
+
+
 def _requests_cell(m: NormalizedModel) -> str:
     est = m.request_estimate
     if est is None:

@@ -41,6 +41,7 @@ from opencode_go_model_optimizer.formatters.select import (
 )
 from opencode_go_model_optimizer.formatters.table import _append_column, render_table
 from opencode_go_model_optimizer.ingest.models import (
+    ModelHealth,
     NormalizedModel,
     PriceMultiplier,
     Privacy,
@@ -597,6 +598,45 @@ def test_select_table_capability_columns():
     assert by_id[unsupported.full_id][vision_col] == "no"
 
 
+def test_health_table_column():
+    """The explain table shows Health right after Reasoning, with unknown distinct from ok."""
+    absent = make_model("health-absent")
+    unknown = make_model("health-unknown")
+    unknown.health = ModelHealth(state="unknown")
+    operational = make_model("health-operational")
+    operational.health = ModelHealth(state="operational")
+    degraded = make_model("health-degraded")
+    degraded.health = ModelHealth(state="degraded")
+    outage = make_model("health-outage")
+    outage.health = ModelHealth(state="outage")
+    models = [absent, unknown, operational, degraded, outage]
+    tiers = {f"tier-{index}": m.full_id for index, m in enumerate(models)}
+
+    table = format_select_table(tiers, models, explain=True)
+    table_lines = [line for line in table.splitlines() if line.startswith("|")]
+    headers = [cell.strip() for cell in table_lines[0].strip("|").split("|")]
+    assert headers.count("Health") == 1
+    health_col = headers.index("Health")
+    assert health_col == headers.index("Reasoning") + 1
+
+    cells_by_id = {}
+    for line in table_lines[1:]:
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        cells_by_id[cells[1]] = cells
+    assert cells_by_id[absent.full_id][health_col] == "?"
+    assert cells_by_id[unknown.full_id][health_col] == "?"
+    assert cells_by_id[operational.full_id][health_col] == "ok"
+    assert cells_by_id[degraded.full_id][health_col] == "deg"
+    assert cells_by_id[outage.full_id][health_col] == "out"
+    assert cells_by_id[unknown.full_id][health_col] != cells_by_id[operational.full_id][health_col]
+
+    all_plans = format_select_all_table({"go": (tiers, models)}, explain=True)
+    all_lines = [line for line in all_plans.splitlines() if line.startswith("|")]
+    all_headers = [cell.strip() for cell in all_lines[0].strip("|").split("|")]
+    assert all_headers.count("Health") == 1
+    assert all_headers.index("Health") == all_headers.index("Reasoning") + 1
+
+
 def _sample_diff() -> SnapshotDiff:
     return SnapshotDiff(
         generated_at="2026-02-01T00:00:05Z",
@@ -770,11 +810,11 @@ def test_format_select_table_explain_multiplier_and_missing_padding():
     table = format_select_table(tiers, [m1, m2], plan="go", explain=True, criteria=criteria)
 
     data_rows = [line for line in table.splitlines() if line.startswith("| ")]
-    # Header + 4 tier rows, every row has 14 pipe-separated columns (15 pipes)
+    # Header + 4 tier rows, every row has 15 pipe-separated columns (16 pipes)
     assert len(data_rows) == 5
     for line in data_rows:
-        assert line.count("|") == 15
-    for header in ("Vision", "Tools", "Reasoning", "Price x"):
+        assert line.count("|") == 16
+    for header in ("Vision", "Tools", "Reasoning", "Health", "Price x"):
         assert header in data_rows[0]
     assert "x1 (-> x2 @ 2026-12-01T00:00:00Z)" in data_rows[1]
     assert "| light" in data_rows[3] and "opencode-go/missing" in data_rows[3]
