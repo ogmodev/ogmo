@@ -55,6 +55,8 @@ SETTINGS_KEYS = {
     "allow_global_region",
     "allow_paid_training",
     "at",
+    "exclude_degraded",
+    "exclude_outage",
     "max_burn",
     "max_output_cost",
     "max_retention_days",

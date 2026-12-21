@@ -23,6 +23,7 @@ from opencode_go_model_optimizer.cli_parser import _split_prefer_item, parse_arg
 from opencode_go_model_optimizer.engine.criteria import (
     SelectionCriteria,
     capability_reasons,
+    health_reasons,
     passes_privacy,
 )
 from opencode_go_model_optimizer.engine.diff import diff_snapshots
@@ -316,6 +317,9 @@ def _preferred_issues(
     capability_excluded = {
         ref for m in models if capability_reasons(m, criteria) for ref in (m.id, m.full_id)
     }
+    health_excluded = {
+        ref for m in models if health_reasons(m, criteria) for ref in (m.id, m.full_id)
+    }
     issues: list[tuple[str, str, str]] = []
     for tier, model_id in criteria.preferred_tiers.items():
         if model_id not in candidate_ids:
@@ -323,6 +327,8 @@ def _preferred_issues(
                 reason = "excluded by privacy filters"
             elif model_id in capability_excluded:
                 reason = "excluded by capability filters"
+            elif model_id in health_excluded:
+                reason = "excluded by health filters"
             else:
                 reason = "not found"
             issues.append((tier, model_id, reason))

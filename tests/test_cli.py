@@ -465,6 +465,73 @@ def test_exclude_health_outage_flag_end_to_end(tmp_path, capsys):
     assert gated["settings"]["exclude_outage"] is True
 
 
+def test_health_prefer_cannot_bypass(tmp_path, capsys):
+    pinned = make_model("pinned-outage", aa_iq=95.0, output=1.0, monthly_allowance=50.0)
+    backup = make_model("backup", aa_iq=60.0, output=2.0, monthly_allowance=50.0)
+    metadata = SnapshotMetadata(health={"pinned-outage": ModelHealth(state="outage")})
+    path = write_snapshot(tmp_path / "prefer-health.json", [pinned, backup], metadata=metadata)
+
+    out, err = run_cli_capture(
+        capsys,
+        "select",
+        "--plan",
+        "go",
+        "--snapshot",
+        str(path),
+        "--format",
+        "json",
+        "--exclude-outage",
+        "--prefer",
+        f"heavy={pinned.id}",
+    )
+    assert "excluded by health filters" in err
+    assert "not found" not in err
+    tiers = json.loads(out)["tiers"]
+    assert tiers["heavy"] == backup.full_id
+    assert pinned.full_id not in tiers.values()
+
+
+def test_cli_exclude_health_gate_empty_pool_is_not_transient_aa(tmp_path, capsys):
+    # AA also failed transiently, but the health gate is what emptied the pool:
+    # the run must exit 1 with a named gate message, not exit 4 for AA.
+    snap_path = _snapshot_with_aa_error(
+        tmp_path, "Artificial Analysis returned HTTP 429", transient=True
+    )
+    snap = load_snapshot(snap_path)
+    snap.metadata.health = {m.id: ModelHealth(state="outage") for m in snap.models}
+    save_snapshot(snap, snap_path)
+
+    _, err = run_cli_capture(
+        capsys,
+        "select",
+        "--snapshot",
+        str(snap_path),
+        "--format",
+        "json",
+        "--exclude-outage",
+        expect=1,
+    )
+    assert "CapabilityGateError" in err
+    assert "--exclude-outage" in err
+    assert "Artificial Analysis" not in err
+    assert "BenchmarksUnavailableError" not in err
+
+
+def test_cli_status_unavailable_selection(snap_path, tmp_path, capsys):
+    snap = load_snapshot(snap_path)
+    snap.metadata.status_source = "unavailable"
+    snap.metadata.health = {}
+    snap.metadata.status_fetched_at = None
+    path = tmp_path / "status-unavailable.json"
+    save_snapshot(snap, path)
+
+    args = ["select", "--plan", "go", "--snapshot", str(path), "--format", "json"]
+    baseline = run_cli_json(capsys, *args)
+    gated = run_cli_json(capsys, *args, "--exclude-outage", "--exclude-degraded")
+    assert gated["tiers"] == baseline["tiers"]
+    assert all(gated["tiers"].values())
+
+
 def test_cli_rank_filters(snap_path, capsys):
     models = run_cli_json(
         capsys,

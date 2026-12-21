@@ -423,9 +423,7 @@ _HEALTH_FLAG_COMBOS = [
 ]
 
 
-@pytest.mark.parametrize(
-    "flags", _HEALTH_FLAG_COMBOS, ids=lambda flags: "+".join(flags) or "none"
-)
+@pytest.mark.parametrize("flags", _HEALTH_FLAG_COMBOS, ids=lambda flags: "+".join(flags) or "none")
 @pytest.mark.parametrize(
     "state", ["operational", "degraded", "outage", "maintenance", "unknown", None]
 )
@@ -460,6 +458,24 @@ def test_health_gate_empty_health_map_passes():
         selection = select_tiers(models, SelectionCriteria(**dict.fromkeys(flags, True)))
         assert selection.primary == baseline.primary
         assert selection.excluded == []
+
+
+def test_health_free_pool_gate():
+    paid = make_model("paid", aa_iq=80.0, output=1.0, monthly_allowance=50.0)
+    degraded_free = make_model("degraded-free", release_date="2026-12-09")
+    degraded_free.health = ModelHealth(state="degraded")
+    unknown_free = make_model("unknown-free", release_date="2026-12-01")
+    models = [paid, degraded_free, unknown_free]
+
+    baseline = select_tiers(models, SelectionCriteria())
+    assert baseline.primary["free"] == degraded_free.full_id
+
+    gated = select_tiers(models, SelectionCriteria(exclude_degraded=True))
+    assert gated.primary["free"] == unknown_free.full_id
+    assert degraded_free.full_id not in {m.full_id for m in gated.models}
+    reasons = {item["model_id"]: item["reasons"] for item in gated.excluded}
+    assert reasons[degraded_free.full_id] == ["health state degraded (--exclude-degraded)"]
+    assert unknown_free.full_id not in reasons
 
 
 def test_capability_gate_free_pool():

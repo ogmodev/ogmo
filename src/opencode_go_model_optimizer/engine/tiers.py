@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from opencode_go_model_optimizer.engine.criteria import (
     SelectionCriteria,
     active_capability_gates,
+    active_health_gates,
     capability_reasons,
     catalogue_eligibility_reason,
     exclusion_reasons,
@@ -191,12 +192,12 @@ def _rank_paid_tiers(
     """Rank the Pareto frontier for each paid tier's objective."""
     benchmarked = filter_benchmarked_models(evaluated, c.skip_models)
     if not benchmarked:
-        gates = active_capability_gates(c)
+        gates = [*active_capability_gates(c), *active_health_gates(c)]
         if gates and not evaluated:
-            # Every model was filtered out (a capability gate cannot be blamed on AA).
+            # Every model was filtered out (a filter gate cannot be blamed on AA).
             raise CapabilityGateError(
                 "no models remain after filtering "
-                f"(active capability gates: {', '.join(gates)}); no tier can be ranked"
+                f"(active gates: {', '.join(gates)}); no tier can be ranked"
             )
         raise BenchmarksUnavailableError(
             "Pareto ranking requires Artificial Analysis benchmarks, but no eligible "
