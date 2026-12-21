@@ -534,32 +534,37 @@ The downstream consumers need no change: `render_optimizer_issue.py --free-matri
 | A6 | Both an exception and an empty free pick produce a failure row (nulls), not a non-zero builder exit | Pattern 2 | If the workflow should fail on total failure, the exit-code policy differs; a `--strict` flag can cover it. |
 | A7 | Recipe blocks read local `select.json`/`free-matrix.json` filenames (downloaded in prose) so they run verbatim offline | Pattern 4 | If docs keep `curl` inside blocks, the verbatim test cannot run without network or stubs. |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Which tier and agent name the recipes use?**
    - What we know: `fallbacks.<tier>` is primary-first for any tier; the plugin examples use `build` and `coder`.
    - What's unclear: whether `heavy`/`build` or a neutral `balanced`/`my-agent` reads better.
    - Recommendation: use `heavy` + `build` in both config forms so the test can assert they agree; state that any tier/agent works.
+   - **Resolved:** adopted — plan 05-03 uses `heavy` + `build` and the doc says any tier or agent name works.
 
 2. **Should the chain recipe and config forms use the full chain or `[1:]` successors?**
    - What we know: SC3 says the chain recipe lists primary first; the plugin reads `agents.<name>.fallback_models` and unshifts the primary only if absent.
    - What's unclear: whether "fallback_models" in SC3 refers to the chain array or the config field.
    - Recommendation: full chain everywhere (`// []`), because it satisfies SC3 literally and the plugin de-dups; document the alternative in one sentence.
+   - **Resolved:** adopted — the recipes pass the full primary-first chain and the doc notes the `[1:]` alternative.
 
 3. **Should the analysis page show ZDR columns in the free-matrix table?**
    - What we know: the renderer ignores extra keys today `[VERIFIED: scripts/optimizer_issue/analysis.py:42-63]`.
    - What's unclear: whether visibility of ZDR is desired in the issue.
    - Recommendation: out of scope; only fix the `model_id: null` display (Pitfall 4) to keep the phase minimal.
+   - **Resolved:** adopted — plan 05-02 only makes the null `model_id` display honest; no ZDR columns are added to the analysis table.
 
 4. **Should the builder exit non-zero when every combo fails?**
    - What we know: today's loop never fails the step; SC2 treats failure rows as valid output.
    - What's unclear: whether a totally-failed matrix should block publish.
    - Recommendation: default exit 0 with four null rows; add `--strict` only if the planner wants the gate.
+   - **Resolved:** adopted — the builder always exits 0 and a failed combo is a null row (plan 05-01 task 3); no `--strict` flag is added.
 
 5. **Inline `jq -e` or a checked-in `.jq` file?**
    - What we know: the workflow validates the output per CONTEXT.
    - What's unclear: whether a checked-in file is acceptable under `scripts/`.
    - Recommendation: checked-in `scripts/free_matrix_contract.jq` so pytest and CI execute the same bytes.
+   - **Resolved:** adopted — plan 05-02 checks in `scripts/free_matrix_contract.jq` and both CI and pytest run it.
 
 ## Environment Availability
 
