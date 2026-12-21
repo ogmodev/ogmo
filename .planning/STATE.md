@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 milestone: v0.2
 current_phase: 3
 current_phase_name: Status / Health End-to-End
-status: executing
-stopped_at: Completed 03-03-PLAN.md
-last_updated: "2026-12-21T01:42:41.685Z"
+status: verifying
+stopped_at: Completed 03-04-PLAN.md
+last_updated: "2026-12-21T01:48:55.876Z"
 last_activity: 2026-12-20
 last_activity_desc: Phase 3 execution started
-state_head: ed8a0ee197581e1883134776f31d149e42f66d16
+state_head: c74ab2e8f8cf11b70d17307b1f546aea60397105
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 11
-  completed_plans: 10
+  completed_plans: 11
 milestone_name: Control Plane & Ecosystem Signals
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-14)
 
 Phase: 3 (Status / Health End-to-End) — EXECUTING
 Plan: 4 of 4
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-20 — Phase 3 execution started
 
 Progress: [███░░░░░░░] 33%
@@ -66,6 +66,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 03 P01 | 8min | 3 tasks | 9 files |
 | Phase 03 P02 | 3min | 3 tasks | 8 files |
 | Phase 03 P03 | 3min | 3 tasks | 8 files |
+| Phase 03 P04 | 4min | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -93,6 +94,9 @@ Recent decisions affecting current work:
 - [Phase 03]: Status resolution is exact bare-id against the go breakdown only; no service interpolation, base following or fuzzy match
 - [Phase 03]: Health filters share one _HEALTH_GATES table and fail-open reason helper across both filter paths; a health-emptied pool names its gates and exits 1, never a transient AA exit 4
 - [Phase 03]: Health is projected onto every published surface explicitly: models.json rows read snapshot metadata by bare id with a seven-key unknown skeleton, unknown renders '?' (never a healthy yes), and the Run Settings line echoes both filter states with False defaults for older payloads
+- [Phase 03]: The non-scoring invariant compares tier primary/candidates and per-id rank/BPE/quality/speed_tps across no health, full-outage health and sparse health on the renamed live fixture, with observed_tps=9999.0 as a contamination sentinel
+- [Phase 03]: The live status contract asserts reachability, JSON content type and the components list type only: 5xx skips, go/catalogue id skew warns, and no upstream id, state or count is hardcoded
+- [Phase 03]: Status provenance is shape-checked (URL and integer code) only when a response was recorded, so a status outage or transport failure cannot fail the live job
 
 ### Pending Todos
 
@@ -112,6 +116,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-21T01:42:41.589Z
-Stopped at: Completed 03-03-PLAN.md
+Last session: 2026-12-21T01:48:55.770Z
+Stopped at: Completed 03-04-PLAN.md
 Resume file: None

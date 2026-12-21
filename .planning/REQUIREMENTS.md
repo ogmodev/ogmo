@@ -21,8 +21,8 @@ Research basis: `.planning/research/SUMMARY.md` (STACK/FEATURES/ARCHITECTURE/PIT
 
 ### Health Status (orthogonal, non-scoring)
 
-- [ ] **REQ-004**: New `ingest/status.py` fetches `GET https://status.opencode.ai/api/status` (unauthenticated; strict-content-type, tolerant Pydantic parsing with pass-through state enum; short-TTL/fresh-fetch per Phase 3 discuss) and degrades gracefully to `status_source: "unavailable"` on any error — Pareto scores and exit codes (1/4) unaffected, no credentials ever sent. Additive `health` metadata (`state`, `degraded_windows_7d`, `outage_windows_7d`, `observed_ttft_s`, `observed_tps`, `fetched_at`, scope label) attached in `models.json` and `select.json` `explanations.<tier>`; unmonitored models (status covers only ~6 followed models per service) map to `state: "unknown"`, never penalized. Status `tps` must never merge with AA `speed_tps`.
-- [ ] **REQ-005**: Opt-in `--exclude-outage` and `--exclude-degraded` CLI filters exclude matching models with clear `excluded[].reasons`; unknown health passes (fail-open-but-labelled, deliberately unlike capability gates) so a status outage cannot empty every tier. BPE ranking math unchanged.
+- [x] **REQ-004**: New `ingest/status.py` fetches `GET https://status.opencode.ai/api/status` (unauthenticated; strict-content-type, tolerant Pydantic parsing with pass-through state enum; short-TTL/fresh-fetch per Phase 3 discuss) and degrades gracefully to `status_source: "unavailable"` on any error — Pareto scores and exit codes (1/4) unaffected, no credentials ever sent. Additive `health` metadata (`state`, `degraded_windows_7d`, `outage_windows_7d`, `observed_ttft_s`, `observed_tps`, `fetched_at`, scope label) attached in `models.json` and `select.json` `explanations.<tier>`; unmonitored models (status covers only ~6 followed models per service) map to `state: "unknown"`, never penalized. Status `tps` must never merge with AA `speed_tps`.
+- [x] **REQ-005**: Opt-in `--exclude-outage` and `--exclude-degraded` CLI filters exclude matching models with clear `excluded[].reasons`; unknown health passes (fail-open-but-labelled, deliberately unlike capability gates) so a status outage cannot empty every tier. BPE ranking math unchanged.
 
 ### Token Profiles & Headroom
 
@@ -64,8 +64,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | REQ-009 | Phase 1 | Complete |
 | REQ-002 | Phase 2 | Complete |
 | REQ-003 | Phase 2 | Complete |
-| REQ-004 | Phase 3 | Pending |
-| REQ-005 | Phase 3 | Pending |
+| REQ-004 | Phase 3 | Complete |
+| REQ-005 | Phase 3 | Complete |
 | REQ-006 | Phase 4 | Pending |
 | REQ-008 | Phase 5 | Pending |
 | REQ-007 | Phase 6 | Pending |
