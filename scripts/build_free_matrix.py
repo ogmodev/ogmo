@@ -23,8 +23,16 @@ from opencode_go_model_optimizer.ingest.models import Privacy, effective_plan
 from opencode_go_model_optimizer.ingest.snapshot import attach_health, load_snapshot, plan_models
 
 # One entry per published row: (label, flag string shown to consumers, criteria overrides).
+# Labels and flag strings are byte-identical to the workflow heredoc this replaces.
 COMBOS: tuple[tuple[str, str, dict[str, Any]], ...] = (
     ("Default (no training, region locked)", "", {}),
+    ("Allow free training", "--allow-free-training", {"allow_free_training": True}),
+    ("Allow global region", "--allow-global-region", {"allow_global_region": True}),
+    (
+        "Allow both (CI setting)",
+        "--allow-global-region --allow-free-training",
+        {"allow_global_region": True, "allow_free_training": True},
+    ),
 )
 
 _ZDR_KEYS = ("zdr_eligible", "trains_on_data", "retention_days", "limited_regions")
