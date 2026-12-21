@@ -514,6 +514,45 @@ def _snapshot_models(snapshot_payload: dict[str, Any] | None) -> dict[str, dict[
     return {_model_id(m): m for m in models if _model_id(m)}
 
 
+_HEALTH_KEYS = (
+    "state",
+    "degraded_windows_7d",
+    "outage_windows_7d",
+    "observed_ttft_s",
+    "observed_tps",
+    "fetched_at",
+    "scope",
+)
+
+
+def _bare_id(model_id: str) -> str:
+    """Return a model id without its provider prefix (``opencode-go/x`` -> ``x``)."""
+    _, sep, bare = str(model_id).partition("/")
+    return bare if sep else str(model_id)
+
+
+def _health_row(bare_id: str, metadata: dict[str, Any]) -> dict[str, Any]:
+    """Project one model's health as an explicit seven-key object.
+
+    Snapshot metadata stores health per bare model id. An unmatched model reads
+    state ``unknown`` with the snapshot's fetch provenance, and every key is
+    always emitted, so no consumer sees a null-dropped dump.
+    """
+    stored_entry = (metadata.get("health") or {}).get(bare_id)
+    stored = dict(stored_entry) if stored_entry else {}
+    row: dict[str, Any] = {
+        "state": "unknown",
+        "degraded_windows_7d": None,
+        "outage_windows_7d": None,
+        "observed_ttft_s": None,
+        "observed_tps": None,
+        "fetched_at": metadata.get("status_fetched_at"),
+        "scope": "unknown",
+    }
+    row.update({key: stored[key] for key in _HEALTH_KEYS if key in stored})
+    return row
+
+
 _CAPABILITY_KEYS = ("vision", "tool_calling", "reasoning", "structured_output")
 
 
@@ -586,6 +625,7 @@ def build_models_rows(
     }
     rank_by_id = {_model_id(m): m for m in rank_models if _model_id(m)}
     snapshot_by_id = _snapshot_models(snapshot_payload)
+    snapshot_metadata = (snapshot_payload or {}).get("metadata") or {}
     selected: dict[str, list[str]] = {}
     for tier, full_id in tiers.items():
         if full_id:
@@ -621,6 +661,9 @@ def build_models_rows(
             "reason": reason,
         }
         row.update(_capability_row(snap_row, rank_row, ex))
+        # Health comes from snapshot metadata by bare id, never from the whole-row
+        # choice above (rank/snapshot/explanation dumps drop nulls).
+        row["health"] = _health_row(_bare_id(model_id), snapshot_metadata)
         rows.append(row)
     return rows
 

@@ -147,6 +147,11 @@ def rename_snapshot(snapshot: dict) -> dict:
     ]
     metadata = renamed.get("metadata") or {}
     metadata["sources"] = {}
+    # Health keys are real model ids: renaming models would leave every entry dangling.
+    metadata["health"] = {}
+    metadata["status_source"] = "unknown"
+    metadata["status_fetched_at"] = None
+    metadata["status_stale"] = None
     renamed["metadata"] = metadata
     return renamed
 

@@ -441,6 +441,50 @@ def test_models_rows_carry_capabilities() -> None:
     assert by_id["opencode-go/model-b"]["max_output"] == 512
 
 
+def test_models_rows_carry_health() -> None:
+    """Every models.json row carries the explicit seven-key health object."""
+    from optimizer_issue.common import build_models_rows
+
+    health_keys = {
+        "state",
+        "degraded_windows_7d",
+        "outage_windows_7d",
+        "observed_ttft_s",
+        "observed_tps",
+        "fetched_at",
+        "scope",
+    }
+    fetched_at = "2026-12-20T12:00:00Z"
+    snapshot_payload = {
+        "metadata": {
+            "health": {
+                "model-a": {
+                    "state": "degraded",
+                    "degraded_windows_7d": 3,
+                    "outage_windows_7d": None,
+                    "observed_ttft_s": 0.9,
+                    "observed_tps": 42.0,
+                    "fetched_at": fetched_at,
+                    "scope": "model",
+                }
+            },
+            "status_fetched_at": fetched_at,
+        }
+    }
+
+    rows = build_models_rows(_select_payload(), _rank_models(), snapshot_payload)
+
+    assert rows
+    for row in rows:
+        assert set(row["health"]) == health_keys
+    by_id = {row["model_id"]: row for row in rows}
+    assert by_id["opencode-go/model-a"]["health"]["state"] == "degraded"
+    unmatched = by_id["opencode-go/model-b"]["health"]
+    assert unmatched["state"] == "unknown"
+    assert unmatched["fetched_at"] == fetched_at
+    assert unmatched["scope"] == "unknown"
+
+
 def test_optimizer_output_comment_success_and_failure(tmp_path: Path) -> None:
     payload = _select_payload()
     ok = _MOD.render_optimizer_output_comment(select_payload=payload, status=0, sha="deadbeef")

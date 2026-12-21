@@ -66,3 +66,42 @@ def test_resolve_snapshot_url_fails_loudly_without_any_source(
     monkeypatch.setattr(refresh, "_git_remote_url", lambda: None)
     with pytest.raises(SystemExit, match="cannot resolve the published snapshot URL"):
         refresh.resolve_snapshot_url()
+
+
+def test_rename_snapshot_clears_health() -> None:
+    """Renaming ids clears health keys and resets status provenance so nothing dangles."""
+    snapshot = {
+        "models": [
+            {
+                "id": "deepseek-v4.1-flash",
+                "name": "DeepSeek V4.1 Flash",
+                "full_id": "opencode-go/deepseek-v4.1-flash",
+                "canonical_id": "",
+            }
+        ],
+        "metadata": {
+            "health": {
+                "deepseek-v4.1-flash": {
+                    "state": "degraded",
+                    "degraded_windows_7d": 2,
+                    "outage_windows_7d": None,
+                    "observed_ttft_s": None,
+                    "observed_tps": None,
+                    "fetched_at": "2026-12-20T12:00:00Z",
+                    "scope": "model",
+                }
+            },
+            "status_source": "live",
+            "status_fetched_at": "2026-12-20T12:00:00Z",
+            "status_stale": False,
+        },
+    }
+
+    renamed = refresh.rename_snapshot(snapshot)
+
+    assert renamed["models"][0]["id"] == "alpha-flash"
+    assert renamed["models"][0]["full_id"] == "opencode-go/alpha-flash"
+    assert renamed["metadata"]["health"] == {}
+    assert renamed["metadata"]["status_source"] == "unknown"
+    assert renamed["metadata"]["status_fetched_at"] is None
+    assert renamed["metadata"]["status_stale"] is None
