@@ -4,16 +4,16 @@ milestone: v0.2
 current_phase: 3
 current_phase_name: Status / Health End-to-End
 status: executing
-stopped_at: Completed 03-02-PLAN.md
-last_updated: "2026-12-21T01:35:46.323Z"
+stopped_at: Completed 03-03-PLAN.md
+last_updated: "2026-12-21T01:42:41.685Z"
 last_activity: 2026-12-20
 last_activity_desc: Phase 3 execution started
-state_head: b1cc26a964f76a49ee0bf7267ee8972b768a09aa
+state_head: ed8a0ee197581e1883134776f31d149e42f66d16
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 11
-  completed_plans: 9
+  completed_plans: 10
 milestone_name: Control Plane & Ecosystem Signals
 ---
 
@@ -27,7 +27,7 @@ See: .planning/PROJECT.md (updated 2026-12-14)
 ## Current Position
 
 Phase: 3 (Status / Health End-to-End) — EXECUTING
-Plan: 3 of 4
+Plan: 4 of 4
 Status: Ready to execute
 Last activity: 2026-12-20 — Phase 3 execution started
 
@@ -65,6 +65,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 02 P04 | 2min | 1 tasks | 3 files |
 | Phase 03 P01 | 8min | 3 tasks | 9 files |
 | Phase 03 P02 | 3min | 3 tasks | 8 files |
+| Phase 03 P03 | 3min | 3 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -91,6 +92,7 @@ Recent decisions affecting current work:
 - [Phase 03]: Health stored at snapshot level and projected per run via a private attr; snapshot stays v4 and diff is untouched
 - [Phase 03]: Status resolution is exact bare-id against the go breakdown only; no service interpolation, base following or fuzzy match
 - [Phase 03]: Health filters share one _HEALTH_GATES table and fail-open reason helper across both filter paths; a health-emptied pool names its gates and exits 1, never a transient AA exit 4
+- [Phase 03]: Health is projected onto every published surface explicitly: models.json rows read snapshot metadata by bare id with a seven-key unknown skeleton, unknown renders '?' (never a healthy yes), and the Run Settings line echoes both filter states with False defaults for older payloads
 
 ### Pending Todos
 
@@ -110,6 +112,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-21T01:35:46.223Z
-Stopped at: Completed 03-02-PLAN.md
+Last session: 2026-12-21T01:42:41.589Z
+Stopped at: Completed 03-03-PLAN.md
 Resume file: None
