@@ -538,8 +538,9 @@ def _health_row(bare_id: str, metadata: dict[str, Any]) -> dict[str, Any]:
     state ``unknown`` with the snapshot's fetch provenance, and every key is
     always emitted, so no consumer sees a null-dropped dump.
     """
-    stored_entry = (metadata.get("health") or {}).get(bare_id)
-    stored = dict(stored_entry) if stored_entry else {}
+    health_map = metadata.get("health")
+    stored_entry = health_map.get(bare_id) if isinstance(health_map, dict) else None
+    stored = dict(stored_entry) if isinstance(stored_entry, dict) else {}
     row: dict[str, Any] = {
         "state": "unknown",
         "degraded_windows_7d": None,

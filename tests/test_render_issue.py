@@ -485,6 +485,15 @@ def test_models_rows_carry_health() -> None:
     assert unmatched["scope"] == "unknown"
 
 
+def test_health_row_tolerates_malformed_metadata() -> None:
+    """A raw snapshot's unvalidated health metadata never crashes the projection."""
+    from optimizer_issue.common import _health_row
+
+    assert _health_row("m", {"health": ["x"]})["state"] == "unknown"
+    assert _health_row("m", {"health": {"m": "oops"}})["state"] == "unknown"
+    assert _health_row("m", {"health": {"m": {"state": "outage"}}})["state"] == "outage"
+
+
 def test_optimizer_output_comment_success_and_failure(tmp_path: Path) -> None:
     payload = _select_payload()
     ok = _MOD.render_optimizer_output_comment(select_payload=payload, status=0, sha="deadbeef")
