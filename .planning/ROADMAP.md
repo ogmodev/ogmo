@@ -24,7 +24,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 2: Capabilities End-to-End** - Tri-state model capabilities everywhere, with fail-closed `--require-*` gates (completed 2026-12-18)
 - [x] **Phase 3: Status / Health End-to-End** - Orthogonal non-scoring `health` metadata from the canonical status feed, with opt-in outage/degraded filters (completed 2026-12-20)
 - [x] **Phase 4: Token Profiles & requests_per_week** - REMOVED: REQ-006 descoped by owner 2026-12-21; no work required
-- [ ] **Phase 5: Free-Matrix ZDR Fields & Consumer Recipes** - Clean per-model ZDR fields from a typed builder, plus verified copy-paste `jq` recipes
+- [x] **Phase 5: Free-Matrix ZDR Fields & Consumer Recipes** - Clean per-model ZDR fields from a typed builder, plus verified copy-paste `jq` recipes (completed 2026-12-21)
 - [ ] **Phase 6: Frozen v1 Schemas** - Published immutable v1 schemas validated in CI before publish, frozen after all additive v0.2 fields land
 
 ## Phase Details
@@ -112,7 +112,7 @@ Plans:
   2. No ZDR field in any row contains the string sentinels `"Error"` or `"None"`; failure rows expose the same keys with `null` values.
   3. Each `docs/` recipe runs verbatim with `jq` against the fixture/published `free-matrix.json` and `select.json`: the agent `fallback_models` chain recipe lists the primary model first followed by its fallbacks in order, and the ZDR-only recipe (`select(.zdr_eligible == true)`) returns only rows proven ZDR-eligible.
   4. The named OpenCode v2 plugin-options recipe form and the v1 `agent` config form both produce parseable config output from the same published `select.json` tiers, demonstrated against fixture artifacts.
-**Plans**: 3/3 plans executed
+**Plans**: 3/3 plans complete
 
 Plans:
 **Wave 1**
@@ -147,5 +147,5 @@ One sanctioned overlap: Phase 3 may run in parallel with Phase 2 after the Phase
 | 2. Capabilities End-to-End | 4/4 | Complete    | 2026-12-18 |
 | 3. Status / Health End-to-End | 4/4 | Complete    | 2026-12-20 |
 | 4. Token Profiles & requests_per_week | 0/0 | Removed (REQ-006 descoped) | 2026-12-21 |
-| 5. Free-Matrix ZDR Fields & Consumer Recipes | 3/3 | In Progress | - |
+| 5. Free-Matrix ZDR Fields & Consumer Recipes | 3/3 | Complete    | 2026-12-21 |
 | 6. Frozen v1 Schemas | 0/TBD | Not started | - |
