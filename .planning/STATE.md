@@ -142,6 +142,16 @@ Items acknowledged and deferred at milestone close, most recent first:
 |----------|------|--------|-------------|-----------|
 | *(none)* | | | | |
 
+## Deferred Verification
+
+Post-deploy standing-watch proofs. Each phase below is verified for everything observable
+from this branch; the listed rows resume only through the recorded command after merge/deploy.
+
+| Phase | State | Resume |
+|-------|-------|--------|
+| 1 | verification_deferred_human | /gsd-verify-work 1 |
+| 6 | verification_deferred_human | /gsd-verify-work 6 |
+
 ## Session Continuity
 
 Last session: 2026-12-22T14:44:21.327Z
