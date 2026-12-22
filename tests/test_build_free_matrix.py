@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shlex
+import shutil
 import subprocess
 import sys
 from dataclasses import asdict
@@ -22,6 +23,8 @@ _ROOT = Path(__file__).resolve().parents[1]
 _SCRIPT_PATH = _ROOT / "scripts" / "build_free_matrix.py"
 _MOD = load_script("build_free_matrix", _SCRIPT_PATH)
 _FIXTURE = _ROOT / "tests" / "fixtures" / "live_snapshot.json"
+_WORKFLOW = _ROOT / ".github" / "workflows" / "run-optimizer.yml"
+_CONTRACT = _ROOT / "scripts" / "free_matrix_contract.jq"
 _AT = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
 _KEYS = (
     "label",
@@ -205,3 +208,55 @@ def test_no_sentinel_strings_and_key_set_equality(tmp_path: Path) -> None:
         for key in ("zdr_eligible", "trains_on_data", "retention_days", "limited_regions"):
             assert not isinstance(row[key], str)
         assert row["model_id"] is None or row["model_id"] == "opencode-go/free-a"
+
+
+def test_workflow_uses_builder() -> None:
+    """CI builds the artifact once with the typed builder, gates it, then publishes."""
+    text = _WORKFLOW.read_text(encoding="utf-8")
+    assert "scripts/build_free_matrix.py" in text
+    assert "--snapshot out/snapshot.json" in text
+    assert '--plan "$OPTIMIZER_PLAN"' in text
+    assert "--output out/free-matrix.json" in text
+    assert "jq -e -f scripts/free_matrix_contract.jq out/free-matrix.json" in text
+    # Downstream consumers of the artifact stay unchanged.
+    assert "--free-matrix-json out/free-matrix.json" in text
+    assert "cp out/free-matrix.json out/site/free-matrix.json" in text
+    # The sentinel-producing shell loop must never come back.
+    assert "free_matrix='[]'" not in text
+    assert "Allow both (CI setting)|--allow-global-region --allow-free-training" not in text
+    assert 'model_id="Error"' not in text
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="jq not installed")
+def test_contract_gate_accepts_and_rejects(tmp_path: Path) -> None:
+    """The checked-in gate accepts valid rows and rejects sentinels, drops and wrong counts."""
+    valid_rows = [asdict(row) for row in _MOD.build_rows(_FIXTURE, "go", at=_AT)]
+
+    def gate(payload: object, name: str) -> int:
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        return subprocess.run(
+            ["jq", "-e", "-f", str(_CONTRACT), str(path)],
+            capture_output=True,
+            check=False,
+        ).returncode
+
+    assert gate(valid_rows, "valid") == 0
+    # A published `false` is data, not a sentinel.
+    zdr_false = [dict(row) for row in valid_rows]
+    zdr_false[0]["zdr_eligible"] = False
+    assert gate(zdr_false, "zdr-false") == 0
+
+    string_zdr = [dict(row) for row in valid_rows]
+    string_zdr[0]["zdr_eligible"] = "Error"
+    assert gate(string_zdr, "string-zdr") != 0
+
+    string_retention = [dict(row) for row in valid_rows]
+    string_retention[0]["retention_days"] = "None"
+    assert gate(string_retention, "string-retention") != 0
+
+    dropped_key = [dict(row) for row in valid_rows]
+    del dropped_key[0]["limited_regions"]
+    assert gate(dropped_key, "dropped-key") != 0
+
+    assert gate(valid_rows[:3], "three-rows") != 0
