@@ -289,6 +289,35 @@ def test_rich_payloads_validate(tmp_path: Path, capsys: pytest.CaptureFixture[st
     assert any(row["zdr_eligible"] is True for row in matrix)
 
 
+def test_price_multiplier_explanation_validates(capsys: pytest.CaptureFixture[str]) -> None:
+    """A forced peak-hour pick exercises the price_multiplier/next_price_change branch.
+
+    The frozen fixture's publish payload has no active multiplier (its two
+    multipliers only apply on weekday peak windows), so without this forced
+    invocation ``Explanation.price_multiplier`` and ``PriceChange`` would be
+    validated by code reading alone.
+    """
+    payload = _publish_select(
+        capsys,
+        _FIXTURE,
+        "--at",
+        "2026-12-22T02:00:00Z",
+        "--price-basis",
+        "now",
+        "--prefer",
+        "heavy=opencode-go/alpha-flash",
+    )
+    _MOD.ARTIFACTS["select"][1].model_validate(payload)
+    priced = [
+        entry
+        for entry in _all_explanations(payload)
+        if entry["model_id"] == "opencode-go/alpha-flash" and "price_multiplier" in entry
+    ]
+    assert priced, "no explanation carried a price multiplier"
+    assert priced[0]["price_multiplier"] == 2.0
+    assert priced[0]["next_price_change"] == {"at": "2026-12-22T04:00:00Z", "multiplier": 1.0}
+
+
 def test_empty_shapes_validate(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Zero-model and empty-tier payloads keep every key and still validate."""
     empty = write_snapshot(tmp_path / "empty.json", [])
