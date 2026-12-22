@@ -18,10 +18,10 @@ current_phase: 6
 
 # Project State
 
-See: .planning/PROJECT.md (updated 2026-12-14)
+See: .planning/PROJECT.md (updated 2026-12-22)
 
 **Core value:** Accurate Pareto tier selections at a stable public JSON endpoint, with transparent provenance and an honest warning whenever the intelligence behind the picks is stale.
-**Current focus:** Phase 6 — Frozen v1 Schemas
+**Current focus:** Planning next milestone
 
 ## Current Position
 
