@@ -165,6 +165,20 @@ def test_failure_row_all_null(tmp_path: Path) -> None:
         ) == (None, None, None, None)
 
 
+def test_capability_gate_failure_row_is_null(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A future combo that activates a capability gate yields a null row, not a crash."""
+    monkeypatch.setattr(_MOD, "COMBOS", (("Vision only", "", {"require_vision": True}),))
+    snap = write_snapshot(
+        tmp_path / "snapshot.json",
+        [make_model("paid", output=1.0, monthly_allowance=15.0, aa_iq=80.0)],
+    )
+    rows = _MOD.build_rows(snap, "go", at=_AT)
+    assert rows[0].model_id is None
+    assert rows[0].zdr_eligible is None
+
+
 def test_empty_free_pick_is_null_model_id(tmp_path: Path) -> None:
     snap = write_snapshot(
         tmp_path / "snapshot.json",

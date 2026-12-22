@@ -84,6 +84,8 @@ def build_rows(
             selection = select_tiers(models, criteria)
         except BenchmarksUnavailableError, CapabilityGateError:
             # A failed combo is data, not a process failure: keep every key, values null.
+            # CapabilityGateError is defensive: today's COMBOS only override training/region
+            # flags, but a future combo could activate a capability gate.
             rows.append(FreeMatrixRow(label, flags, None, **_zdr_fields(None)))
             continue
         pick = selection.primary.get("free") or None
