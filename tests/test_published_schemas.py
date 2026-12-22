@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -45,6 +46,32 @@ _TRI_STATE = (True, False, None)
 def test_committed_schemas_match_models() -> None:
     """The committed schema files are byte-identical to the generated ones."""
     assert _MOD.check_schemas() == []
+
+
+# v1 is frozen at its published $id (docs/reference/outputs.md): a breaking change
+# publishes v2 at a new $id, never an in-place edit. These digests are the lock that
+# makes an in-place edit fail loudly instead of being normalized by ``--write``.
+# Update one only as a visible, reviewed part of publishing v2.
+SCHEMA_SHA256 = {
+    "free-matrix": "7fc419e30b1d12c179e7f39f37a686c50d476fe6faf43a327faf92c4b2217bac",
+    "models": "75f56b8f0af79c00c9d3150fae1fbd27609060a36dd8f1ecd6e9fc49899c9f1b",
+    "select": "f7136acdfcd225213c2cb184b0b0ced8fa8e7b0784de99fc578ca758840cc86e",
+}
+
+
+def test_schema_lock_covers_every_artifact() -> None:
+    """A new artifact cannot escape the v1 byte lock."""
+    assert set(SCHEMA_SHA256) == set(_MOD.ARTIFACTS)
+
+
+@pytest.mark.parametrize("name", sorted(SCHEMA_SHA256))
+def test_v1_schema_bytes_are_frozen(name: str) -> None:
+    """The committed v1 bytes are pinned: changing v1 must be a deliberate lock update."""
+    digest = hashlib.sha256(_MOD.schema_path(name).read_bytes()).hexdigest()
+    assert digest == SCHEMA_SHA256[name], (
+        f"{name}.v1.schema.json changed in place; v1 is frozen at its $id - "
+        "publish v2 at a new $id instead (update this lock only for that change)"
+    )
 
 
 @pytest.mark.parametrize("name", sorted(_MOD.ARTIFACTS))
