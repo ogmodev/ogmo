@@ -4,16 +4,16 @@ milestone: v0.2
 current_phase: 6
 current_phase_name: Frozen v1 Schemas
 status: executing
-stopped_at: Completed 06-01-PLAN.md
-last_updated: "2026-12-22T14:28:15.508Z"
+stopped_at: Completed 06-02-PLAN.md
+last_updated: "2026-12-22T14:37:53.207Z"
 last_activity: 2026-12-22
 last_activity_desc: Phase 6 execution started
-state_head: 29e9e90bb31b4e6d7cafbbd652fb56a0e5b37acd
+state_head: 12efa3f195673968b996b08bc2e13d0ea3681313
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 17
-  completed_plans: 15
+  completed_plans: 16
 milestone_name: Control Plane & Ecosystem Signals
 ---
 
@@ -27,7 +27,7 @@ See: .planning/PROJECT.md (updated 2026-12-14)
 ## Current Position
 
 Phase: 6 (Frozen v1 Schemas) — EXECUTING
-Plan: 2 of 3
+Plan: 3 of 3
 Status: Ready to execute
 Last activity: 2026-12-22 — Phase 6 execution started
 
@@ -73,6 +73,7 @@ Progress: [███████░░░] 67%
 | Phase 05 P05-02 | 3min | 2 tasks | 5 files |
 | Phase 05 P03 | 2min | 3 tasks | 5 files |
 | Phase 06 P06-01 | 7min | 3 tasks | 7 files |
+| Phase 06 P02 | 3min | 3 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -115,6 +116,9 @@ Recent decisions affecting current work:
 - [Phase 06]: 06-01: check_schemas compares exact committed text and validate_dir prints error locations only (never the payload body); main() returns 1, never the AA-transient 4
 - [Phase 06]: 06-01: the upload if: requires steps.schema.outcome == 'success' because the pre-existing always() would otherwise re-enable the upload after a failed step
 - [Phase 06]: 06-01: Explanation requires only the 8-key intersection of both explain_tiers branches; every conditional key is declared but optional
+- [Phase 06]: 06-02: the rich select runs the all-plan envelope (no --plan go) because the literal command emits a PlanPayload without plans/schema_version, while the task requires SelectPayload and plans.* coverage
+- [Phase 06]: 06-02: the broken-payload test runs the validator as a subprocess and asserts exit 1 (never the AA-transient 4), filename attribution and no payload model id in stderr
+- [Phase 06]: 06-02: the pre-v0.2 key sets are frozen constants from a01a720 checked by set inclusion only, with explanation/privacy compared as unions and schema_version pinned at 1
 
 ### Pending Todos
 
@@ -134,6 +138,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-22T14:28:15.313Z
-Stopped at: Completed 06-01-PLAN.md
+Last session: 2026-12-22T14:37:53.014Z
+Stopped at: Completed 06-02-PLAN.md
 Resume file: None
