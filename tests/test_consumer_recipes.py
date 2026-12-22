@@ -1,4 +1,9 @@
-"""Executable consumer recipes: every marked bash block in the how-to doc runs verbatim."""
+"""Executable consumer recipes: every marked bash block in the how-to doc runs verbatim.
+
+A ``<!-- recipe: ... -->`` marker is executable code, not documentation: review a
+marked block in a docs-only pull request as carefully as a test change. The harness
+only extracts markers from ``consume-published-json.md``.
+"""
 
 from __future__ import annotations
 
