@@ -409,6 +409,20 @@ def test_broken_payload_exits_1(
     assert model_id not in proc.stderr
 
 
+def test_undecodable_payload_is_reported(tmp_path: Path) -> None:
+    """A non-UTF-8 payload names its file and exits 1, never a traceback or 4."""
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "select.json").write_bytes(b"\xff\xfe not utf-8")
+    errors = _MOD.validate_dir(site)
+    assert any(error.startswith("select.json:") for error in errors), errors
+    proc = _validate_site(site)
+    assert proc.returncode == 1
+    assert proc.returncode != 4
+    assert "select.json:" in proc.stderr
+    assert "Traceback" not in proc.stderr
+
+
 # Pre-v0.2 published key sets, captured from commit a01a720 (the last v0.1
 # commit) by running its CLI against tests/fixtures/live_snapshot.json.
 # 06-RESEARCH.md § Pitfall 8 records the recursive diff: 0 removed or renamed keys.

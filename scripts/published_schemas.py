@@ -301,7 +301,9 @@ def validate_dir(path: Path) -> list[str]:
     errors: list[str] = []
     for _name, (filename, cls) in ARTIFACTS.items():
         try:
-            cls.model_validate_json((path / filename).read_text(encoding="utf-8"))
+            # bytes: pydantic decodes UTF-8 itself, so a non-UTF-8 payload is a
+            # ValidationError attributed to the file instead of a UnicodeDecodeError.
+            cls.model_validate_json((path / filename).read_bytes())
         except (OSError, ValidationError) as exc:
             errors.append(_format_error(filename, exc))
     return errors
