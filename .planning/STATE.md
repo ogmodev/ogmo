@@ -140,7 +140,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
-| *(none)* | | | | |
+| deferred_items | Phase 01 post-merge main proofs (publish trigger, monitor-live lifecycle) | acknowledged | 2026-12-22 | v0.2 |
 
 ## Deferred Verification
 

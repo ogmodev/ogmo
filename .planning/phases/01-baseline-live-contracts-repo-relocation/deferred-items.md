@@ -5,6 +5,9 @@ Discovered during plan 01-01 execution. Out of scope for that plan's tasks
 
 ## Pre-existing ruff format failures in planning markdown (branch CI)
 
+- **Status:** resolved
+- **Note:** 2026-12-22 — ruff now excludes `.planning` in pyproject.toml; no format failures remain
+
 - **Found during:** Plan 01-01 Task 3 (V0 smoke). The first scratch dispatch's
   `test / Test & Lint` job failed its format gate on two files committed by
   pre-execution planning commits (`2188ac1` and earlier), not by plan 01-01
@@ -30,3 +33,4 @@ Discovered during plan 01-01 execution. Out of scope for that plan's tasks
   issue can be created from a branch dispatch. First persistent live failure
   on main post-merge proves the issue open/update leg end-to-end live;
   offline fake-gh tests cover the lifecycle meanwhile.
+  status: acknowledged
