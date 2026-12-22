@@ -90,8 +90,8 @@ jq -r '.[] | select(.zdr_eligible == true) | .model_id' free-matrix.json
 ```
 
 Keep the comparison at `== true`. `//` treats both `false` and `null` as absent, so
-`select(.zdr_eligible // true)` would include every unknown row, and bare truthiness would accept
-any non-empty string a future bug might write.
+`select(.zdr_eligible // true)` would include every row - `false` and `null` alike - not just the
+proven-ZDR ones, and bare truthiness would accept any non-empty string a future bug might write.
 
 ## Turn picks into OpenCode config
 
