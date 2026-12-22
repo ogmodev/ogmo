@@ -83,6 +83,7 @@ The CLI ingests the OpenCode API and docs, models.dev metadata and Artificial An
 | Publish the status of every catalogue model | unselected and dropped models must be auditable, including those without AA ranking |
 | One all-plan `select` collection, with per-plan aliases | plans are data, not routes; one snapshot gives consistent provenance and adding a plan stays additive |
 | Keep the engine consumer-agnostic | consumers parse the published JSON contract |
+| Classify post-deploy proofs as deferred at plan time | a verification step must be executable in its environment; truths observable only after merge/deploy are recorded as deferred standing-watch items, never as end-of-phase human gates |
 
 ## Evolution
 
