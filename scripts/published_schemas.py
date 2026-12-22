@@ -207,11 +207,42 @@ class FreeMatrixPayload(RootModel[list[FreeMatrixRow]]):
     )
 
 
+class ModelsRow(BaseModel):
+    """One published models.json row: status, ranking and metadata of a catalogue model."""
+
+    model_config = ConfigDict(extra="allow")
+    model_id: str
+    name: str
+    status: str
+    tiers: list[str]
+    aa_ranking: bool | None
+    rank: int | None
+    reason: str
+    vision: bool | None
+    tool_calling: bool | None
+    reasoning: bool | None
+    structured_output: bool | None
+    max_output: int | None
+    health: Health
+
+
+class ModelsPayload(RootModel[list[ModelsRow]]):
+    """The bare-array models.json contract."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "$schema": DRAFT_2020_12,
+            "$id": f"{SCHEMA_URL_BASE}/models.v1.schema.json",
+        }
+    )
+
+
 # Published artifact name -> (payload filename, schema-only model). One registry:
 # file paths and ``$id`` values are derived from it and from ``SCHEMA_URL_BASE``.
 ARTIFACTS: dict[str, tuple[str, type[BaseModel]]] = {
     "select": ("select.json", SelectPayload),
     "free-matrix": ("free-matrix.json", FreeMatrixPayload),
+    "models": ("models.json", ModelsPayload),
 }
 
 
@@ -228,8 +259,7 @@ def _schema_text(schema: dict[str, Any]) -> str:
 def build_schemas() -> dict[str, dict[str, Any]]:
     """Generate every published schema from its schema-only model."""
     return {
-        name: cls.model_json_schema(mode="serialization")
-        for name, (_, cls) in ARTIFACTS.items()
+        name: cls.model_json_schema(mode="serialization") for name, (_, cls) in ARTIFACTS.items()
     }
 
 

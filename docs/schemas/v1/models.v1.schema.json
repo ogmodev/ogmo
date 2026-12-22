@@ -1,0 +1,218 @@
+{
+  "$defs": {
+    "Health": {
+      "additionalProperties": true,
+      "description": "Seven-key orthogonal health metadata; never used for ranking.",
+      "properties": {
+        "state": {
+          "title": "State",
+          "type": "string"
+        },
+        "degraded_windows_7d": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Degraded Windows 7D"
+        },
+        "outage_windows_7d": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Outage Windows 7D"
+        },
+        "observed_ttft_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observed Ttft S"
+        },
+        "observed_tps": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observed Tps"
+        },
+        "fetched_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fetched At"
+        },
+        "scope": {
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "degraded_windows_7d",
+        "outage_windows_7d",
+        "observed_ttft_s",
+        "observed_tps",
+        "fetched_at",
+        "scope"
+      ],
+      "title": "Health",
+      "type": "object"
+    },
+    "ModelsRow": {
+      "additionalProperties": true,
+      "description": "One published models.json row: status, ranking and metadata of a catalogue model.",
+      "properties": {
+        "model_id": {
+          "title": "Model Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        },
+        "tiers": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tiers",
+          "type": "array"
+        },
+        "aa_ranking": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Aa Ranking"
+        },
+        "rank": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rank"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "vision": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Vision"
+        },
+        "tool_calling": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Tool Calling"
+        },
+        "reasoning": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reasoning"
+        },
+        "structured_output": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Structured Output"
+        },
+        "max_output": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Max Output"
+        },
+        "health": {
+          "$ref": "#/$defs/Health"
+        }
+      },
+      "required": [
+        "model_id",
+        "name",
+        "status",
+        "tiers",
+        "aa_ranking",
+        "rank",
+        "reason",
+        "vision",
+        "tool_calling",
+        "reasoning",
+        "structured_output",
+        "max_output",
+        "health"
+      ],
+      "title": "ModelsRow",
+      "type": "object"
+    }
+  },
+  "$id": "https://ogmo.dev/ogmo/schemas/v1/models.v1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The bare-array models.json contract.",
+  "items": {
+    "$ref": "#/$defs/ModelsRow"
+  },
+  "title": "ModelsPayload",
+  "type": "array"
+}

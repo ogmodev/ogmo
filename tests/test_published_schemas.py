@@ -45,9 +45,7 @@ def test_free_matrix_payload_validates() -> None:
     _MOD.ARTIFACTS["free-matrix"][1].model_validate([asdict(row) for row in rows])
 
 
-def _publish_select(
-    capsys: pytest.CaptureFixture[str], snap_path: Path, *extra: str
-) -> dict:
+def _publish_select(capsys: pytest.CaptureFixture[str], snap_path: Path, *extra: str) -> dict:
     """Run the workflow's publish select command against the frozen fixture."""
     return run_cli_json(capsys, "select", *PUBLISH_FLAGS, *extra, "--snapshot", str(snap_path))
 
@@ -61,9 +59,7 @@ def test_select_payload_validates(snap_path: Path, capsys: pytest.CaptureFixture
     assert '"const": "unlimited"' in json.dumps(schema["$defs"]["Explanation"])
 
 
-def test_select_empty_tier_explanation(
-    snap_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_select_empty_tier_explanation(snap_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """An empty tier emits exactly the eight always-present explanation keys."""
     payload = _publish_select(capsys, snap_path)
     zdr = _publish_select(capsys, snap_path, "--require-zdr")
@@ -87,6 +83,50 @@ def test_select_schema_requires_only_always_emitted_keys() -> None:
     required = schema["$defs"]["Explanation"]["required"]
     assert len(required) == 8
     assert not {"monthly_allowance", "requests_per_5h", "privacy"} & set(required)
+
+
+_RENDER_SCRIPT = _ROOT / "scripts" / "render_optimizer_issue.py"
+_HEALTH_KEYS = {
+    "state",
+    "degraded_windows_7d",
+    "outage_windows_7d",
+    "observed_ttft_s",
+    "observed_tps",
+    "fetched_at",
+    "scope",
+}
+
+
+def test_models_rows_validate(snap_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Real build_models_rows output validates; unknown health keeps its seven keys."""
+    load_script("render_optimizer_issue", _RENDER_SCRIPT)  # puts scripts/ on sys.path
+    from optimizer_issue.common import build_models_rows
+
+    select_payload = _publish_select(capsys, snap_path)
+    rank = run_cli_json(
+        capsys,
+        "rank",
+        "--plan",
+        "go",
+        "--snapshot",
+        str(snap_path),
+        "--format",
+        "json",
+        "--allow-global-region",
+        "--allow-free-training",
+    )
+    snapshot_payload = json.loads(_FIXTURE.read_text(encoding="utf-8"))
+    rows = build_models_rows(select_payload, rank["models"], snapshot_payload)
+    _MOD.ARTIFACTS["models"][1].model_validate(rows)
+    assert all(len(row) == 13 for row in rows)
+
+    bare = {
+        **snapshot_payload,
+        "metadata": {**snapshot_payload["metadata"], "health": {}},
+    }
+    for row in build_models_rows(select_payload, rank["models"], bare):
+        assert set(row["health"]) == _HEALTH_KEYS
+        assert row["health"]["state"] == "unknown"
 
 
 def test_workflow_gates_upload_on_schema_validation() -> None:
