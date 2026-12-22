@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 milestone: v0.2
 current_phase: 5
 current_phase_name: Free-Matrix ZDR Fields & Consumer Recipes
-status: executing
-stopped_at: Completed 05-02-PLAN.md
-last_updated: "2026-12-22T00:05:28.639Z"
+status: verifying
+stopped_at: Completed 05-03-PLAN.md
+last_updated: "2026-12-22T00:09:13.653Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 5 execution started
-state_head: c052e620e579236b9d100fd1ca3cc12ae2eda537
+state_head: e8d94e38221eebeb1f1fbe778c319e66ec0d0e87
 progress:
   total_phases: 6
   completed_phases: 3
   total_plans: 14
-  completed_plans: 13
+  completed_plans: 14
 milestone_name: Control Plane & Ecosystem Signals
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-14)
 
 Phase: 5 (Free-Matrix ZDR Fields & Consumer Recipes) — EXECUTING
 Plan: 3 of 3
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-21 — Phase 5 execution started
 
 Progress: [█████░░░░░] 50%
@@ -70,6 +70,7 @@ Progress: [█████░░░░░] 50%
 | Phase 03 P04 | 4min | 3 tasks | 5 files |
 | Phase 05 P05-01 | 3min | 3 tasks | 2 files |
 | Phase 05 P05-02 | 3min | 2 tasks | 5 files |
+| Phase 05 P03 | 2min | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -107,6 +108,8 @@ Recent decisions affecting current work:
 - [Phase 05]: 05-02: the free-matrix gate is a checked-in jq file so CI and pytest execute identical bytes
 - [Phase 05]: 05-02: the gate enforces key presence and types; a sentinel string fails, zdr_eligible false passes
 - [Phase 05]: 05-02: a null free pick renders as '-' in both the analysis table and the Mermaid label, never None
+- [Phase 05]: Consumer recipes are executed verbatim offline from marked doc blocks, with the fixture directory as cwd
+- [Phase 05]: ZDR filtering is pinned to == true so false and unknown rows can never be treated as eligible
 
 ### Pending Todos
 
@@ -126,6 +129,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-22T00:05:28.475Z
-Stopped at: Completed 05-02-PLAN.md
+Last session: 2026-12-22T00:09:13.505Z
+Stopped at: Completed 05-03-PLAN.md
 Resume file: None
