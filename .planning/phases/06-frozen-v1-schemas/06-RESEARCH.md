@@ -556,29 +556,29 @@ def test_published_artifact_validates(name: str) -> None:
 
 ## Open Questions
 
-1. **`schemas/` vs `docs/schemas/v1/`**
+1. **`schemas/` vs `docs/schemas/v1/`** (RESOLVED)
    - What we know: REQ-007 and the roadmap success criteria name `schemas/<name>.v1.schema.json`; CONTEXT locked `docs/schemas/v1/` (which is what the existing `cp -a docs/.` publish path ships).
    - What's unclear: whether the owner wants a repo-root `schemas/` directory as well.
    - Recommendation: use `docs/schemas/v1/` only (locked decision, published path). Do not create a second location; if the owner insists, a copy step must be added and the `$id` must still match the published URL.
 
-2. **Pre-v0.2 baseline method**
+2. **Pre-v0.2 baseline method** (RESOLVED)
    - What we know: the v0.1 payload is reproducible from commit `a01a720`; the captured sets are in Pitfall 8.
    - What's unclear: whether the owner accepts constants-as-fixture or wants the raw payload checked in.
    - Recommendation: constants (small, reviewable, no old code in CI); mark the source commit in a comment.
 
-3. **Live validation target**
+3. **Live validation target** (RESOLVED)
    - What we know: published artifacts are always fetchable; generating select live needs AA and would usually skip.
    - What's unclear: whether the owner prefers validating the deployed site or freshly built in-process payloads.
    - Recommendation: published artifacts (select/models/free-matrix) + in-process free-matrix from the live snapshot; skip on transport/5xx.
 
-4. **Should `plans/*.json` aliases be validated too?**
+4. **Should `plans/*.json` aliases be validated too?** (RESOLVED)
    - Recommendation: yes, cheaply, with the same `PlanPayload` (they are `jq '.plans[$p]'` extracts) `[VERIFIED: .github/workflows/run-optimizer.yml:329-333]`; optional if scope pressure exists.
 
-5. **Immutability guard**
+5. **Immutability guard** (RESOLVED)
    - What we know: "v1 immutable once published" is a policy, not a runtime property.
    - Recommendation: optional sha256 fingerprint constants in the schema test (any v1 edit requires a deliberate fingerprint update in review), plus a docs statement.
 
-6. **Is `profiles` required at the select root?**
+6. **Is `profiles` required at the select root?** (RESOLVED)
    - What we know: the publish command always passes `--all-profiles`; per-plan aliases never have it.
    - Recommendation: keep `profiles` optional in the envelope and in `PlanPayload`; require it nowhere, so the same models validate `plans/*.json`.
 
