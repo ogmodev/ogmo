@@ -26,7 +26,7 @@ Research basis: `.planning/research/SUMMARY.md` (STACK/FEATURES/ARCHITECTURE/PIT
 
 ### Schemas & Consumer Surface
 
-- [ ] **REQ-007**: Published v1 JSON Schemas (`schemas/select.v1.schema.json`, `schemas/models.v1.schema.json`, `schemas/free-matrix.v1.schema.json`) generated with Pydantic serialization-mode (`model_json_schema(mode="serialization")`, Draft 2020-12 `$schema`/versioned `$id` injected), published to GitHub Pages, and validated in CI against fixture/live outputs (regeneration drift-test + payload validation; validator is dev/CI-only). Frozen last, after all additive v0.2 fields land; zero breaking key removals enforced. Open roots with `required[]` teeth — no root `additionalProperties: false`.
+- [x] **REQ-007**: Published v1 JSON Schemas (`schemas/select.v1.schema.json`, `schemas/models.v1.schema.json`, `schemas/free-matrix.v1.schema.json`) generated with Pydantic serialization-mode (`model_json_schema(mode="serialization")`, Draft 2020-12 `$schema`/versioned `$id` injected), published to GitHub Pages, and validated in CI against fixture/live outputs (regeneration drift-test + payload validation; validator is dev/CI-only). Frozen last, after all additive v0.2 fields land; zero breaking key removals enforced. Open roots with `required[]` teeth — no root `additionalProperties: false`.
 - [x] **REQ-008**: `free-matrix.json` exposes clean per-model ZDR eligibility fields (`zdr_eligible`, `trains_on_data`, `retention_days`, `limited_regions`) via a typed Python builder replacing the `jq` loop in `run-optimizer.yml`; verified copy-paste `jq` recipes in `docs/` mapping `select.json` tiers/fallbacks to OpenCode v2 `agent` configs and `opencode-fallback` chains.
 
 ## Future Requirements (v0.3)
@@ -64,7 +64,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | REQ-004 | Phase 3 | Complete |
 | REQ-005 | Phase 3 | Complete |
 | REQ-008 | Phase 5 | Complete |
-| REQ-007 | Phase 6 | Pending |
+| REQ-007 | Phase 6 | Complete |
 
 **Coverage:**
 - v0.2 requirements: 8 total

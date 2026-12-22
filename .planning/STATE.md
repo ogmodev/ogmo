@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 milestone: v0.2
 current_phase: 6
 current_phase_name: Frozen v1 Schemas
-status: executing
-stopped_at: Completed 06-02-PLAN.md
-last_updated: "2026-12-22T14:37:53.207Z"
+status: verifying
+stopped_at: Completed 06-03-PLAN.md
+last_updated: "2026-12-22T14:44:21.532Z"
 last_activity: 2026-12-22
 last_activity_desc: Phase 6 execution started
-state_head: 12efa3f195673968b996b08bc2e13d0ea3681313
+state_head: bf0ba5ecaed7e6ea663044ece43abf3591cf8c9c
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 17
-  completed_plans: 16
+  completed_plans: 17
 milestone_name: Control Plane & Ecosystem Signals
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-14)
 
 Phase: 6 (Frozen v1 Schemas) — EXECUTING
 Plan: 3 of 3
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-22 — Phase 6 execution started
 
 Progress: [███████░░░] 67%
@@ -74,6 +74,7 @@ Progress: [███████░░░] 67%
 | Phase 05 P03 | 2min | 3 tasks | 5 files |
 | Phase 06 P06-01 | 7min | 3 tasks | 7 files |
 | Phase 06 P02 | 3min | 3 tasks | 1 files |
+| Phase 06 P06-03 | 5min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -119,6 +120,10 @@ Recent decisions affecting current work:
 - [Phase 06]: 06-02: the rich select runs the all-plan envelope (no --plan go) because the literal command emits a PlanPayload without plans/schema_version, while the task requires SelectPayload and plans.* coverage
 - [Phase 06]: 06-02: the broken-payload test runs the validator as a subprocess and asserts exit 1 (never the AA-transient 4), filename attribution and no payload model id in stderr
 - [Phase 06]: 06-02: the pre-v0.2 key sets are frozen constants from a01a720 checked by set inclusion only, with explanation/privacy compared as unions and schema_version pinned at 1
+- [Phase 06]: 06-03: the live schema test skips on transport error, 404 and 5xx (default https://ogmo.dev/ogmo, OCGO_SITE_URL override) and never fetches AA or the status feed, so upstream weather cannot turn it red
+- [Phase 06]: 06-03: schema links beside each artifact keep the Docsify ':ignore' suffix; outputs.md uses the relative ../schemas/v1 form so test_relative_doc_links_resolve passes
+- [Phase 06]: 06-03: v1 is frozen at its published $id; a breaking change publishes v2 at a new $id, never an in-place edit
+- [Phase 06]: 06-03: tests/live became a package (empty __init__.py) because the live module shares its basename with tests/test_published_schemas.py under pytest's prepend import mode
 
 ### Pending Todos
 
@@ -138,6 +143,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-22T14:37:53.014Z
-Stopped at: Completed 06-02-PLAN.md
+Last session: 2026-12-22T14:44:21.327Z
+Stopped at: Completed 06-03-PLAN.md
 Resume file: None
