@@ -350,7 +350,7 @@ They appear at the top level of `select` and `rank` JSON, in both snapshots in `
 | `models.json` | Every catalogue model with `model_id`, `name`, `status`, `tiers`, `aa_ranking`, `rank`, `reason`, the capability keys `vision`, `tool_calling`, `reasoning`, `structured_output`, `max_output`, and the seven-key `health` object |
 | `plans/go.json`, `plans/go-plus.json`, `plans/go-teams.json` | Per-plan aliases derived from `select.json`, with top-3 choices per tier |
 | `snapshot.json` | Normalized ingest snapshot |
-| `free-matrix.json` | Free pick under each privacy and region flag combination |
+| `free-matrix.json` | Free pick under each privacy and region flag combination, with `zdr_eligible`, `trains_on_data`, `retention_days` and `limited_regions` per row (null when unknown or when nothing was picked), and a null `model_id` when a combination failed or had no free pick |
 | `table.txt` | Human-readable pick table |
 | `full-output.txt` | Full stdout and stderr from the run |
 | `fetch-log.txt` | Ingest warnings and provenance messages |
@@ -372,6 +372,11 @@ ID, every plan value uses the same schema, and consumers should ignore unknown p
 Adding a plan is non-breaking. Removing or renaming a plan needs a deprecation period because
 a consumer may have hard-coded it. `plans/*.json` remains a compatibility alias; the collection
 is the source of truth.
+
+The four ZDR keys on each `free-matrix.json` row are additive. `model_id` changes from the legacy
+sentinel strings (`"Error"`, `"None"`) to `null` on failure or an empty pick: an observable value
+change, but not a key removal or rename, so no deprecation period applies. The array envelope is
+unchanged.
 
 ## See also
 
