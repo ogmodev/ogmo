@@ -1,0 +1,38 @@
+[
+  {
+    "label": "Default (no training, region locked)",
+    "flags": "",
+    "model_id": "opencode-go/free-a",
+    "zdr_eligible": true,
+    "trains_on_data": true,
+    "retention_days": 0,
+    "limited_regions": false
+  },
+  {
+    "label": "Allow free training",
+    "flags": "--allow-free-training",
+    "model_id": "opencode-go/free-b",
+    "zdr_eligible": false,
+    "trains_on_data": false,
+    "retention_days": 30,
+    "limited_regions": true
+  },
+  {
+    "label": "Allow global region",
+    "flags": "--allow-global-region",
+    "model_id": "opencode-go/free-c",
+    "zdr_eligible": null,
+    "trains_on_data": null,
+    "retention_days": null,
+    "limited_regions": null
+  },
+  {
+    "label": "Allow both (CI setting)",
+    "flags": "--allow-global-region --allow-free-training",
+    "model_id": null,
+    "zdr_eligible": null,
+    "trains_on_data": null,
+    "retention_days": null,
+    "limited_regions": null
+  }
+]

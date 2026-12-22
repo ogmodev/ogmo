@@ -58,6 +58,28 @@ Try the primary pick first. Move to the next candidate when the primary is unava
 client, or when you want to spread work across providers. A tier can share its primary model with
 another tier; the fallback chain is still ordered by the same ranking rules.
 
+## Filter free picks by ZDR eligibility
+
+`free-matrix.json` is a bare array with one row per privacy and region flag combination. Download
+it first:
+
+```bash
+curl -s -O https://ogmo.dev/ogmo/free-matrix.json
+```
+
+`zdr_eligible` is tri-state: `true` means the picked model is zero-data-retention, `false` means it
+is not, and `null` means the upstream did not publish it. Treat `null` as unknown, never as
+eligible. A null `model_id` means that combination failed or had no free pick.
+
+<!-- recipe: zdr-only -->
+```bash
+jq -r '.[] | select(.zdr_eligible == true) | .model_id' free-matrix.json
+```
+
+Keep the comparison at `== true`. `//` treats both `false` and `null` as absent, so
+`select(.zdr_eligible // true)` would include every unknown row, and bare truthiness would accept
+any non-empty string a future bug might write.
+
 ## Handle stale intelligence
 
 Check `plans.<plan>.snapshot.benchmark_source` (or the top-level `snapshot` for the primary plan)
