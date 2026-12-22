@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import load_script
+from tests.conftest import load_script, run_cli_json
+from tests.test_baseline_golden import PUBLISH_FLAGS
 
 _ROOT = Path(__file__).resolve().parents[1]
 _SCRIPT_PATH = _ROOT / "scripts" / "published_schemas.py"
@@ -42,6 +43,50 @@ def test_free_matrix_payload_validates() -> None:
     """Real free-matrix emitter output validates against the registered model."""
     rows = _FREE_MOD.build_rows(_FIXTURE, "go", at=_AT)
     _MOD.ARTIFACTS["free-matrix"][1].model_validate([asdict(row) for row in rows])
+
+
+def _publish_select(
+    capsys: pytest.CaptureFixture[str], snap_path: Path, *extra: str
+) -> dict:
+    """Run the workflow's publish select command against the frozen fixture."""
+    return run_cli_json(capsys, "select", *PUBLISH_FLAGS, *extra, "--snapshot", str(snap_path))
+
+
+def test_select_payload_validates(snap_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """The real published select payload validates and keeps "unlimited" serialized."""
+    payload = _publish_select(capsys, snap_path)
+    _MOD.ARTIFACTS["select"][1].model_validate(payload)
+    assert '"unlimited"' in json.dumps(payload)
+    schema = json.loads(_MOD.schema_path("select").read_text(encoding="utf-8"))
+    assert '"const": "unlimited"' in json.dumps(schema["$defs"]["Explanation"])
+
+
+def test_select_empty_tier_explanation(
+    snap_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An empty tier emits exactly the eight always-present explanation keys."""
+    payload = _publish_select(capsys, snap_path)
+    zdr = _publish_select(capsys, snap_path, "--require-zdr")
+    eight = {
+        "model_id",
+        "name",
+        "max_output",
+        "vision",
+        "tool_calling",
+        "reasoning",
+        "structured_output",
+        "health",
+    }
+    explanations = [*payload["explanations"].values(), *zdr["explanations"].values()]
+    assert any(set(entry) == eight for entry in explanations)
+
+
+def test_select_schema_requires_only_always_emitted_keys() -> None:
+    """Conditional explanation keys are declared but never required."""
+    schema = json.loads(_MOD.schema_path("select").read_text(encoding="utf-8"))
+    required = schema["$defs"]["Explanation"]["required"]
+    assert len(required) == 8
+    assert not {"monthly_allowance", "requests_per_5h", "privacy"} & set(required)
 
 
 def test_workflow_gates_upload_on_schema_validation() -> None:

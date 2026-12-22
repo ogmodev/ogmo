@@ -24,13 +24,163 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, RootModel, ValidationError
 
 SCHEMA_DIR = Path(__file__).resolve().parents[1] / "docs" / "schemas" / "v1"
 SCHEMA_URL_BASE = "https://ogmo.dev/ogmo/schemas/v1"
 DRAFT_2020_12 = "https://json-schema.org/draft/2020-12/schema"
+
+# A request estimate is a JSON number or the published "unlimited" string.
+Count = int | float | Literal["unlimited"]
+
+
+class Health(BaseModel):
+    """Seven-key orthogonal health metadata; never used for ranking."""
+
+    model_config = ConfigDict(extra="allow")
+    state: str
+    degraded_windows_7d: int | None
+    outage_windows_7d: int | None
+    observed_ttft_s: float | None
+    observed_tps: float | None
+    fetched_at: str | None
+    scope: str
+
+
+class PriceChange(BaseModel):
+    """The next scheduled price change relative to the run's reference time."""
+
+    at: str
+    multiplier: float
+
+
+class PrivacyRecord(BaseModel):
+    """One model's data-handling and region record as published in select.json."""
+
+    model_config = ConfigDict(extra="allow")
+    trains_on_data: bool | None
+    retention_days: int | None
+    zdr: bool | None
+    requires_global_region: bool
+    limited_regions: bool
+    note: str | None
+    agreement_valid_until: str | None
+
+
+class SnapshotInfo(BaseModel):
+    """Where the run's data came from and how fresh the intelligence is."""
+
+    source: str
+    benchmark_source: str
+    status_source: str
+    status_fetched_at: str | None
+    status_stale: bool | None
+    benchmark_error: str | None = None
+    benchmark_stats: dict[str, Any] | None = None
+
+
+class Settings(BaseModel):
+    """The effective selection criteria serialized for provenance (21 keys)."""
+
+    top_n: int
+    profile: str
+    price_basis: str
+    allow_global_region: bool
+    allow_paid_training: bool
+    allow_free_training: bool
+    max_retention_days: int | None
+    require_zdr: bool
+    require_vision: bool
+    require_tools: bool
+    require_reasoning: bool
+    exclude_outage: bool
+    exclude_degraded: bool
+    min_context: int
+    min_output: int
+    max_output_cost: float | None
+    max_burn: float | None
+    skip: list[str]
+    prefer: dict[str, str]
+    weights: list[float] | None
+    at: str | None
+
+
+class Explanation(BaseModel):
+    """One tier's selection rationale.
+
+    Only the intersection of the populated and empty-tier branches is required;
+    every other key is emitted conditionally and stays optional.
+    """
+
+    model_config = ConfigDict(extra="allow")
+    model_id: str
+    name: str
+    max_output: int | None
+    vision: bool | None
+    tool_calling: bool | None
+    reasoning: bool | None
+    structured_output: bool | None
+    health: Health
+    monthly_allowance: float | Literal["unlimited"] | None = None
+    output_cost_per_1m: float | None = None
+    turn_cost_usd: float | None = None
+    quota_burn_pct: float | None = None
+    aa_iq: float | None = None
+    aa_engineering: float | None = None
+    speed_tps: float | None = None
+    bpe: float | None = None
+    is_pareto: bool | None = None
+    context: int | None = None
+    requests_per_5h: Count | None = None
+    requests_per_month: Count | None = None
+    privacy: PrivacyRecord | None = None
+    price_multiplier: float | int | None = None
+    next_price_change: PriceChange | None = None
+
+
+class ExcludedEntry(BaseModel):
+    """One model dropped by the eligibility filters, with every reason attached."""
+
+    model_config = ConfigDict(extra="allow")
+    model_id: str
+    reasons: list[str]
+
+
+class PlanPayload(BaseModel):
+    """One plan's select payload: picks, provenance, settings and explanations."""
+
+    model_config = ConfigDict(extra="allow")
+    plan: str
+    tiers: dict[str, str]
+    names: dict[str, str]
+    snapshot: SnapshotInfo
+    settings: Settings
+    generated_at: str
+    opencode_fetched_at: str | None
+    intelligence_fetched_at: str | None
+    explanations: dict[str, Explanation] | None = None
+    fallbacks: dict[str, list[str]] | None = None
+    excluded: list[ExcludedEntry] | None = None
+    profiles: dict[str, PlanPayload] | None = None
+
+
+class SelectPayload(PlanPayload):
+    """The published all-plan select.json collection."""
+
+    model_config = ConfigDict(
+        extra="allow",
+        json_schema_extra={
+            "$schema": DRAFT_2020_12,
+            "$id": f"{SCHEMA_URL_BASE}/select.v1.schema.json",
+        },
+    )
+    schema_version: Literal[1]
+    plans: dict[str, PlanPayload]
+
+
+PlanPayload.model_rebuild()
 
 
 class FreeMatrixRow(BaseModel):
@@ -60,6 +210,7 @@ class FreeMatrixPayload(RootModel[list[FreeMatrixRow]]):
 # Published artifact name -> (payload filename, schema-only model). One registry:
 # file paths and ``$id`` values are derived from it and from ``SCHEMA_URL_BASE``.
 ARTIFACTS: dict[str, tuple[str, type[BaseModel]]] = {
+    "select": ("select.json", SelectPayload),
     "free-matrix": ("free-matrix.json", FreeMatrixPayload),
 }
 
