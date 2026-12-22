@@ -17,6 +17,11 @@ curl -s https://ogmo.dev/ogmo/select.json \
   | jq '.plans | with_entries(.value = {tiers: .value.tiers, fallbacks: .value.fallbacks})'
 ```
 
+Every published artifact has a v1 JSON Schema: <https://ogmo.dev/ogmo/schemas/v1/select.v1.schema.json>,
+<https://ogmo.dev/ogmo/schemas/v1/models.v1.schema.json> and
+<https://ogmo.dev/ogmo/schemas/v1/free-matrix.v1.schema.json>. Each root is open - additive keys never
+fail - while `required` catches a removed contract key.
+
 The shape is one versioned envelope with a map of plans:
 
 ```json
@@ -78,6 +83,8 @@ it first:
 ```bash
 curl -s -O https://ogmo.dev/ogmo/free-matrix.json
 ```
+
+Its v1 schema is <https://ogmo.dev/ogmo/schemas/v1/free-matrix.v1.schema.json>.
 
 `zdr_eligible` is tri-state: `true` means the picked model is zero-data-retention, `false` means it
 is not, and `null` means the upstream did not publish it - or that the row has no picked model

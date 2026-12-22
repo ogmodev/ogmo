@@ -78,15 +78,18 @@ def render_data_markdown(
     ]
     artifact_rows = [
         [
-            "[select.json](select.json ':ignore')",
+            "[select.json](select.json ':ignore') · [v1 schema](schemas/v1/select.v1.schema.json ':ignore')",
             "All-plan consumer payload (`plans` map, each with picks, names, fallbacks and explanations)",
         ],
         ["[rank.json](rank.json ':ignore')", "Every model ranked by Pareto efficiency"],
-        ["[models.json](models.json ':ignore')", "Status and AA ranking of every catalogue model"],
+        [
+            "[models.json](models.json ':ignore') · [v1 schema](schemas/v1/models.v1.schema.json ':ignore')",
+            "Status and AA ranking of every catalogue model",
+        ],
         *plan_rows,
         ["[table.txt](table.txt ':ignore')", "Human-readable ASCII table output"],
         [
-            "[free-matrix.json](free-matrix.json ':ignore')",
+            "[free-matrix.json](free-matrix.json ':ignore') · [v1 schema](schemas/v1/free-matrix.v1.schema.json ':ignore')",
             "Free-tier picks under every privacy/region flag combination",
         ],
         [

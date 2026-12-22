@@ -343,18 +343,18 @@ They appear at the top level of `select` and `rank` JSON, in both snapshots in `
 
 ## Published artifacts
 
-| Artifact | Contents |
-| --- | --- |
-| `select.json` | All-plan, all-profile consumer payload from `select --format json --explain --top-n 3 --all-profiles` |
-| `rank.json` | Every available model ranked by Pareto metrics |
-| `models.json` | Every catalogue model with `model_id`, `name`, `status`, `tiers`, `aa_ranking`, `rank`, `reason`, the capability keys `vision`, `tool_calling`, `reasoning`, `structured_output`, `max_output`, and the seven-key `health` object |
-| `plans/go.json`, `plans/go-plus.json`, `plans/go-teams.json` | Per-plan aliases derived from `select.json`, with top-3 choices per tier |
-| `snapshot.json` | Normalized ingest snapshot |
-| `free-matrix.json` | Free pick under each privacy and region flag combination, with `zdr_eligible`, `trains_on_data`, `retention_days` and `limited_regions` per row (null when unknown or when nothing was picked), and a null `model_id` when a combination failed or had no free pick |
-| `table.txt` | Human-readable pick table |
-| `full-output.txt` | Full stdout and stderr from the run |
-| `fetch-log.txt` | Ingest warnings and provenance messages |
-| `charts/pareto-frontier.svg`, `charts/catalog-ranking.svg`, `charts/multi-plan-comparison.svg` | SVG charts |
+| Artifact | Contents | v1 schema |
+| --- | --- | --- |
+| `select.json` | All-plan, all-profile consumer payload from `select --format json --explain --top-n 3 --all-profiles` | [select.v1.schema.json](../schemas/v1/select.v1.schema.json) |
+| `rank.json` | Every available model ranked by Pareto metrics | - |
+| `models.json` | Every catalogue model with `model_id`, `name`, `status`, `tiers`, `aa_ranking`, `rank`, `reason`, the capability keys `vision`, `tool_calling`, `reasoning`, `structured_output`, `max_output`, and the seven-key `health` object | [models.v1.schema.json](../schemas/v1/models.v1.schema.json) |
+| `plans/go.json`, `plans/go-plus.json`, `plans/go-teams.json` | Per-plan aliases derived from `select.json`, with top-3 choices per tier | - |
+| `snapshot.json` | Normalized ingest snapshot | - |
+| `free-matrix.json` | Free pick under each privacy and region flag combination, with `zdr_eligible`, `trains_on_data`, `retention_days` and `limited_regions` per row (null when unknown or when nothing was picked), and a null `model_id` when a combination failed or had no free pick | [free-matrix.v1.schema.json](../schemas/v1/free-matrix.v1.schema.json) |
+| `table.txt` | Human-readable pick table | - |
+| `full-output.txt` | Full stdout and stderr from the run | - |
+| `fetch-log.txt` | Ingest warnings and provenance messages | - |
+| `charts/pareto-frontier.svg`, `charts/catalog-ranking.svg`, `charts/multi-plan-comparison.svg` | SVG charts | - |
 
 The site's home page (`_home.md`) shows the latest picks and run settings. The other generated
 human pages are `analysis.md` (Pareto analysis and catalogue) and `data.md` (all data and models).
@@ -377,6 +377,9 @@ The four ZDR keys on each `free-matrix.json` row are additive. `model_id` change
 sentinel strings (`"Error"`, `"None"`) to `null` on failure or an empty pick: an observable value
 change, but not a key removal or rename, so no deprecation period applies. The array envelope is
 unchanged.
+
+The v1 schemas are frozen at their published `$id`: a breaking change publishes v2 at a new `$id`,
+never an in-place edit of v1.
 
 ## See also
 

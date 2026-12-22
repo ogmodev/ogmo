@@ -357,6 +357,11 @@ def test_data_page_lists_every_catalogue_model(tmp_path: Path) -> None:
     assert "no AA ranking" in md
     assert "| `opencode-go/old` | - | dropped | - | unknown | - |" in md
     assert "[models.json](models.json ':ignore')" in md
+    for name in ("select", "models", "free-matrix"):
+        assert f"[v1 schema](schemas/v1/{name}.v1.schema.json ':ignore')" in md
+        assert (
+            _SCRIPT_PATH.parents[1] / "docs" / "schemas" / "v1" / f"{name}.v1.schema.json"
+        ).is_file()
 
     rows = json.loads(models_path.read_text(encoding="utf-8"))
     assert len(rows) == len(rank_models) + 1
