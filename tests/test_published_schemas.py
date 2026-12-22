@@ -212,6 +212,11 @@ def _mutated_rich_snapshot(
 
     snap = load_snapshot(_FIXTURE)
     by_full_id = {model.full_id: model for model in snap.models}
+    missing = targets - by_full_id.keys()
+    assert not missing, (
+        f"fixture refresh: explanation ids absent from the snapshot: {sorted(missing)}"
+    )
+    assert free_pick in by_full_id, f"fixture refresh: free pick {free_pick!r} is not a model"
     for index, model_id in enumerate(sorted(targets)):
         for offset, field in enumerate(_CAPABILITY_FIELDS):
             setattr(by_full_id[model_id], field, _TRI_STATE[(index + offset) % len(_TRI_STATE)])
@@ -222,8 +227,11 @@ def _mutated_rich_snapshot(
         limited_regions=True,
         requires_global_region=False,
     )
-    unpicked = next(model for model in snap.models if model.full_id not in targets)
-    unpicked.privacy = None
+    # Never the free pick: clearing its privacy here would make the ZDR assertion
+    # below fail with a message that does not name the real cause.
+    unpicked = [model for model in snap.models if model.full_id not in targets | {free_pick}]
+    assert unpicked, "fixture refresh: every snapshot model is picked; no unpicked model"
+    unpicked[0].privacy = None
     for model_id in targets:
         snap.metadata.health[bare_model_id(model_id)] = ModelHealth(
             state="operational",
@@ -392,12 +400,15 @@ def test_broken_payload_exits_1(
     filename, _ = _MOD.ARTIFACTS[artifact]
     payload = json.loads((broken / filename).read_text(encoding="utf-8"))
     if artifact == "select":
+        assert payload["explanations"], "fixture refresh: no explanations to break"
         model_id = next(iter(payload["explanations"].values()))["model_id"]
         payload.pop("plans")
     elif artifact == "models":
+        assert payload, "fixture refresh: models payload is empty"
         model_id = payload[0]["model_id"]
         payload[0].pop("health")
     else:
+        assert payload, "fixture refresh: free-matrix payload is empty"
         model_id = payload[0]["model_id"]
         payload[0].pop("zdr_eligible")
     _write_json(broken / filename, payload)
@@ -406,7 +417,8 @@ def test_broken_payload_exits_1(
     assert proc.returncode == 1
     assert proc.returncode != 4
     assert filename in proc.stderr
-    assert model_id not in proc.stderr
+    if model_id is not None:
+        assert model_id not in proc.stderr
 
 
 def test_undecodable_payload_is_reported(tmp_path: Path) -> None:
