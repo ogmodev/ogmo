@@ -17,10 +17,12 @@ curl -s https://ogmo.dev/ogmo/select.json \
   | jq '.plans | with_entries(.value = {tiers: .value.tiers, fallbacks: .value.fallbacks})'
 ```
 
-Every published artifact has a v1 JSON Schema: <https://ogmo.dev/ogmo/schemas/v1/select.v1.schema.json>,
+`select.json`, `models.json` and `free-matrix.json` have v1 JSON Schemas:
+<https://ogmo.dev/ogmo/schemas/v1/select.v1.schema.json>,
 <https://ogmo.dev/ogmo/schemas/v1/models.v1.schema.json> and
 <https://ogmo.dev/ogmo/schemas/v1/free-matrix.v1.schema.json>. Each root is open - additive keys never
-fail - while `required` catches a removed contract key.
+fail - and the object roots and every array row carry `required` entries that catch a removed
+contract key.
 
 The shape is one versioned envelope with a map of plans:
 
