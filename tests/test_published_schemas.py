@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
+import sys
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -275,3 +278,76 @@ def test_empty_shapes_validate(tmp_path: Path, capsys: pytest.CaptureFixture[str
     payload = _publish_select(capsys, _FIXTURE, "--require-zdr")
     _MOD.ARTIFACTS["select"][1].model_validate(payload)
     assert any(set(entry) == _ALWAYS_EXPLANATION_KEYS for entry in payload["explanations"].values())
+
+
+def _write_json(path: Path, payload: object) -> None:
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+
+def _validate_site(site: Path) -> subprocess.CompletedProcess[str]:
+    """Run the validator CLI against one site directory as a subprocess."""
+    return subprocess.run(
+        [sys.executable, str(_SCRIPT_PATH), "--validate-dir", str(site)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize("artifact", ["select", "models", "free-matrix"])
+def test_broken_payload_exits_1(
+    artifact: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A broken published payload exits 1 (never the AA-transient 4) and names its file."""
+    site = tmp_path / "site"
+    site.mkdir()
+    select_payload = _publish_select(capsys, _FIXTURE)
+    rank_payload = run_cli_json(
+        capsys,
+        "rank",
+        "--plan",
+        "go",
+        "--snapshot",
+        str(_FIXTURE),
+        "--format",
+        "json",
+        "--allow-global-region",
+        "--allow-free-training",
+    )
+    _write_json(site / "select.json", select_payload)
+    _write_json(
+        site / "models.json",
+        _models_rows(
+            select_payload,
+            rank_payload["models"],
+            json.loads(_FIXTURE.read_text(encoding="utf-8")),
+        ),
+    )
+    _write_json(
+        site / "free-matrix.json",
+        [asdict(row) for row in _FREE_MOD.build_rows(_FIXTURE, "go", at=_AT)],
+    )
+
+    control = _validate_site(site)
+    assert control.returncode == 0, control.stderr
+
+    broken = tmp_path / f"broken-{artifact}"
+    shutil.copytree(site, broken)
+    filename, _ = _MOD.ARTIFACTS[artifact]
+    payload = json.loads((broken / filename).read_text(encoding="utf-8"))
+    if artifact == "select":
+        model_id = next(iter(payload["explanations"].values()))["model_id"]
+        payload.pop("plans")
+    elif artifact == "models":
+        model_id = payload[0]["model_id"]
+        payload[0].pop("health")
+    else:
+        model_id = payload[0]["model_id"]
+        payload[0].pop("zdr_eligible")
+    _write_json(broken / filename, payload)
+
+    proc = _validate_site(broken)
+    assert proc.returncode == 1
+    assert proc.returncode != 4
+    assert filename in proc.stderr
+    assert model_id not in proc.stderr
