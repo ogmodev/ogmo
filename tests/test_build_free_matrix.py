@@ -85,6 +85,28 @@ def test_builder_matches_cli_free_pick(capsys: pytest.CaptureFixture[str], snap_
         assert (payload["tiers"]["free"] or None) == row.model_id
 
 
+def test_cli_plan_defaults_to_snapshot_plan(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Without --plan the builder resolves the snapshot's plan, like ``select``."""
+    plans: list[str] = []
+    real_select = _MOD.select_tiers
+
+    def spy(models, criteria):
+        plans.append(criteria.plan)
+        return real_select(models, criteria)
+
+    monkeypatch.setattr(_MOD, "select_tiers", spy)
+    snap = write_snapshot(
+        tmp_path / "snapshot.json",
+        [make_model("paid", output=1.0, monthly_allowance=15.0, aa_iq=80.0)],
+        plan="go-plus",
+    )
+    _MOD.main(["--snapshot", str(snap)])
+    assert plans
+    assert set(plans) == {"go-plus"}
+
+
 def test_combo_order_permutation_is_stable(monkeypatch: pytest.MonkeyPatch) -> None:
     original = _MOD.build_rows(_FIXTURE, "go", at=_AT)
     monkeypatch.setattr(_MOD, "COMBOS", tuple(reversed(_MOD.COMBOS)))

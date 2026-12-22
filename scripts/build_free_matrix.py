@@ -68,11 +68,12 @@ def _zdr_fields(privacy: Privacy | None) -> dict[str, Any]:
 
 
 def build_rows(
-    snapshot_path: Path, plan: str, *, at: datetime | None = None
+    snapshot_path: Path, plan: str | None, *, at: datetime | None = None
 ) -> list[FreeMatrixRow]:
     """Build one row per flag combo from one loaded snapshot."""
     snap = load_snapshot(snapshot_path)
-    resolved = effective_plan(snap.plan, plan, snap.models)
+    # Mirror the CLI: no --plan means the snapshot's own plan, not a hardcoded "go".
+    resolved = effective_plan(snap.plan, plan, snap.models) if plan is not None else snap.plan
     by_full_id = {m.full_id: m for m in snap.models}
     rows: list[FreeMatrixRow] = []
     for label, flags, overrides in COMBOS:
@@ -95,7 +96,11 @@ def build_rows(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot", type=Path, required=True, help="Snapshot JSON to read")
-    parser.add_argument("--plan", default="go", help="Plan id used for allowance lookups")
+    parser.add_argument(
+        "--plan",
+        default=None,
+        help="Plan id used for allowance lookups (default: the snapshot's plan)",
+    )
     parser.add_argument("--output", type=Path, help="Write the JSON array here (default: stdout)")
     parser.add_argument(
         "--at", type=datetime.fromisoformat, default=None, help="Reference UTC time"
