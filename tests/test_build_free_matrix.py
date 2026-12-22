@@ -128,6 +128,15 @@ def test_cli_writes_bare_array(tmp_path: Path) -> None:
     assert all(set(row) == set(_KEYS) for row in payload)
 
 
+def test_cli_creates_output_parent_dirs(tmp_path: Path) -> None:
+    output = tmp_path / "nested" / "dir" / "free-matrix.json"
+    subprocess.run(
+        [sys.executable, str(_SCRIPT_PATH), "--snapshot", str(_FIXTURE), "--output", str(output)],
+        check=True,
+    )
+    assert len(json.loads(output.read_text(encoding="utf-8"))) == len(_MOD.COMBOS)
+
+
 def test_tristate_passthrough(tmp_path: Path) -> None:
     paid = make_model("paid", output=1.0, monthly_allowance=15.0, aa_iq=80.0)
     rows_by_zdr = {}
