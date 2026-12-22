@@ -268,7 +268,7 @@ def matches_any_id(m: NormalizedModel, ids: AbstractSet[str]) -> bool:
 class ModelHealth(BaseModel):
     """Orthogonal health metadata for one model; never used for ranking.
 
-    ``state`` is the upstream status verbatim, "unknown" when absent.
+    ``state`` is the upstream status normalized to lowercase, "unknown" when absent.
     """
 
     state: str = "unknown"

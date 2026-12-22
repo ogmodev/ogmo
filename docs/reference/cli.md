@@ -132,8 +132,8 @@ These options apply to `select` and `rank`.
 | `--require-vision` | off | Only allow models whose vision capability is proven; `false`, `null` or missing fails |
 | `--require-tools` | off | Only allow models whose tool-calling capability is proven; `false`, `null` or missing fails |
 | `--require-reasoning` | off | Only allow models whose reasoning capability is proven; `false`, `null` or missing fails |
-| `--exclude-outage` | off | Exclude models whose health state is `outage`; unknown or missing health passes |
-| `--exclude-degraded` | off | Exclude models whose health state is `degraded` or `outage`; unknown or missing health passes |
+| `--exclude-outage` | off | Exclude models in a known outage state (`outage`, `major_outage`, `partial_outage`, case-insensitive); unknown or missing health passes |
+| `--exclude-degraded` | off | Exclude models in a known `degraded` or outage state (`outage`, `major_outage`, `partial_outage`, case-insensitive); unknown or missing health passes |
 
 Privacy filters apply to every tier, including `free`, and to `--prefer` pins. A pinned model
 that fails them is ignored with a warning. Models without privacy data pass unless `--require-zdr`

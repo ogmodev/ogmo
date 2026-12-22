@@ -447,12 +447,15 @@ def test_models_rows_carry_capabilities() -> None:
 
 
 def test_capability_row_maps_zero_max_output_to_none() -> None:
-    """Zero is the unpublished default for limit.output/max_output and projects to None."""
+    """Only positive ints survive for max_output; 0, booleans and negatives fall through to None."""
     from optimizer_issue.common import _capability_row
 
     assert _capability_row({"max_output": 0}, {"limit": {"output": 0}})["max_output"] is None
     assert _capability_row({"limit": {"output": 0}}, {"max_output": 4096})["max_output"] == 4096
     assert _capability_row({"max_output": 0, "limit": {"output": 2048}})["max_output"] == 2048
+    assert _capability_row({"max_output": True}, {"limit": {"output": False}})["max_output"] is None
+    assert _capability_row({"max_output": True}, {"limit": {"output": 1024}})["max_output"] == 1024
+    assert _capability_row({"max_output": -1}, {"limit": {"output": 512}})["max_output"] == 512
 
 
 def test_models_rows_carry_health() -> None:

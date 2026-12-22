@@ -140,7 +140,7 @@ resolved, so a consumer can compare runs without knowing the CLI defaults.
 | `allow_global_region`, `allow_paid_training`, `allow_free_training` | Privacy opt-ins |
 | `max_retention_days`, `require_zdr` | Retention filters |
 | `require_vision`, `require_tools`, `require_reasoning` | Capability gates; a model with `false`, `null` or missing capability is excluded when set |
-| `exclude_outage`, `exclude_degraded` | Health gates; unknown or missing health passes, only a known `outage` state (plus `degraded` for `exclude_degraded`) is excluded |
+| `exclude_outage`, `exclude_degraded` | Health gates; unknown or missing health passes, only known outage states (`outage`, `major_outage`, `partial_outage`, plus `degraded` for `exclude_degraded`, matched case-insensitively) are excluded |
 | `min_context`, `min_output`, `max_output_cost`, `max_burn` | User limits |
 | `skip` | Sorted skipped model IDs |
 | `prefer` | Tier-to-model pins |

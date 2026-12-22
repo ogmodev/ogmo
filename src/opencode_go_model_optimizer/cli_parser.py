@@ -258,12 +258,18 @@ def _build_parent_parsers() -> tuple[
     filt.add_argument(
         "--exclude-outage",
         action="store_true",
-        help="Exclude models whose health state is outage (unknown health passes)",
+        help=(
+            "Exclude models in a known outage state "
+            "(outage, major_outage, partial_outage; case-insensitive; unknown health passes)"
+        ),
     )
     filt.add_argument(
         "--exclude-degraded",
         action="store_true",
-        help="Exclude models whose health state is degraded or outage (unknown health passes)",
+        help=(
+            "Exclude models in a known degraded or outage state "
+            "(outage, major_outage, partial_outage; case-insensitive; unknown health passes)"
+        ),
     )
 
     return plan, select_plan, aa, ranking, price, filt
