@@ -405,12 +405,24 @@ jobs:
           fi
           echo "optimizer_status=$optimizer_status" >> "$GITHUB_OUTPUT"
 
+      # A schema failure is a real failure (exit 1), never the AA-transient exit 4:
+      # the committed v1 schemas must match the models and every published payload
+      # must validate before anything is uploaded.
+      - name: Validate published artifacts against v1 schemas
+        id: schema
+        if: steps.optimizer.outputs.optimizer_status == '0'
+        env:
+          UV_NO_SYNC: "1"
+        run: |
+          uv run python scripts/published_schemas.py --check
+          uv run python scripts/published_schemas.py --validate-dir out/site
+
       # The site is published by publish-pages.yml from this artifact; splitting
       # the build upload from the deploy keeps the same-job upload→deploy race
       # (deploy-pages querying the artifact API ~300 ms after upload finalized,
       # run 45897155638) out of this workflow entirely.
       - name: Upload Docsify site artifact
-        if: always() && steps.optimizer.outputs.optimizer_status == '0' && hashFiles('out/site/_home.md') != ''
+        if: always() && steps.optimizer.outputs.optimizer_status == '0' && steps.schema.outcome == 'success' && hashFiles('out/site/_home.md') != ''
         uses: actions/upload-artifact@v7
         with:
           name: docs-site
