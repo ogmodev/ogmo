@@ -684,6 +684,22 @@ def test_render_analysis_placeholders_a_null_free_pick(tmp_path: Path) -> None:
     assert "`None`" not in content
 
 
+def test_free_matrix_label_fallback_agrees_between_table_and_graph() -> None:
+    """An explicit null label renders as the same numbered setting in both surfaces."""
+    md = _MOD.render_analysis_markdown(
+        _select_payload(),
+        [],
+        free_matrix=[
+            {"label": None, "flags": "", "model_id": None},
+            {"flags": "", "model_id": "opencode-go/free-a"},
+        ],
+    )
+    section = md.split("Live Free-Tier Picks")[1]
+    assert "None" not in section
+    assert section.count("Setting 1") == 2
+    assert section.count("Setting 2") == 2
+
+
 def test_render_analysis_uses_stored_quality(tmp_path: Path) -> None:
     rank_models = [
         {

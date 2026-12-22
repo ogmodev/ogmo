@@ -43,16 +43,19 @@ def _render_free_matrix_section(free_matrix: list[dict[str, Any]]) -> list[str]:
     # A missing pick is a visible placeholder, identical in the table and the graph:
     # never a word ("None") that reads like a model id.
     model_ids = [row.get("model_id") or "-" for row in free_matrix]
+    # One label per row, shared by the table and the graph: a missing key and an
+    # explicit null both fall back to a numbered setting, never to the literal "None".
+    labels = [row.get("label") or f"Setting {i + 1}" for i, row in enumerate(free_matrix)]
     table_rows = [
         [
-            row.get("label", "Default"),
+            labels[i],
             f"`{row.get('flags', '')}`",
             f"`{model_ids[i]}`",
         ]
         for i, row in enumerate(free_matrix)
     ]
     mids = [_short_model_id(model_id) for model_id in model_ids]
-    nodes = [(f"S{i}", r.get("label") or f"Setting {i + 1}") for i, r in enumerate(free_matrix)]
+    nodes = [(f"S{i}", labels[i]) for i in range(len(free_matrix))]
     edges = [(f"S{i}", sanitize_mermaid_id(mid, "M_"), mid) for i, mid in enumerate(mids)]
     return [
         "",
