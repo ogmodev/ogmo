@@ -4,16 +4,16 @@ milestone: v0.2
 current_phase: 5
 current_phase_name: Free-Matrix ZDR Fields & Consumer Recipes
 status: executing
-stopped_at: Phase 4 removed (REQ-006 descoped by owner 2026-12-21), ready to plan Phase 5
-last_updated: "2026-12-21T23:53:52.545Z"
+stopped_at: Completed 05-01-PLAN.md
+last_updated: "2026-12-22T00:00:00.302Z"
 last_activity: 2026-12-21
-last_activity_desc: Phase 4 descoped, transitioned to Phase 5
-state_head: 9e3dd0c1dfe5f01829bbc37960e01acad38004b2
+last_activity_desc: Phase 5 execution started
+state_head: 22104afbad6fa6e7e40b8a8e2b255f7fc7bf1e99
 progress:
   total_phases: 6
   completed_phases: 3
   total_plans: 14
-  completed_plans: 11
+  completed_plans: 12
 milestone_name: Control Plane & Ecosystem Signals
 ---
 
@@ -26,10 +26,10 @@ See: .planning/PROJECT.md (updated 2026-12-14)
 
 ## Current Position
 
-Phase: 5 (Free-Matrix ZDR Fields & Consumer Recipes) — READY TO EXECUTE
-Plan: Not started
+Phase: 5 (Free-Matrix ZDR Fields & Consumer Recipes) — EXECUTING
+Plan: 2 of 3
 Status: Ready to execute
-Last activity: 2026-12-21 — Phase 4 descoped (REQ-006 removed by owner), transitioned to Phase 5
+Last activity: 2026-12-21 — Phase 5 execution started
 
 Progress: [█████░░░░░] 50%
 
@@ -68,6 +68,7 @@ Progress: [█████░░░░░] 50%
 | Phase 03 P02 | 3min | 3 tasks | 8 files |
 | Phase 03 P03 | 3min | 3 tasks | 8 files |
 | Phase 03 P04 | 4min | 3 tasks | 5 files |
+| Phase 05 P05-01 | 3min | 3 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -99,6 +100,9 @@ Recent decisions affecting current work:
 - [Phase 03]: The non-scoring invariant compares tier primary/candidates and per-id rank/BPE/quality/speed_tps across no health, full-outage health and sparse health on the renamed live fixture, with observed_tps=9999.0 as a contamination sentinel
 - [Phase 03]: The live status contract asserts reachability, JSON content type and the components list type only: 5xx skips, go/catalogue id skew warns, and no upstream id, state or count is hardcoded
 - [Phase 03]: Status provenance is shape-checked (URL and integer code) only when a response was recorded, so a status outage or transport failure cannot fail the live job
+- [Phase 05]: 05-01: zdr_eligible is Privacy.zdr verbatim; missing privacy yields four nulls, never False defaults
+- [Phase 05]: 05-01: failed or empty-pick combos keep every key with null values (no sentinel strings)
+- [Phase 05]: 05-01: COMBOS pairs display flags with criteria overrides; per-combo deep copies make row order irrelevant
 
 ### Pending Todos
 
@@ -118,6 +122,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-21T01:48:55.770Z
-Stopped at: Phase 4 descoped, ready to plan Phase 5
+Last session: 2026-12-22T00:00:00.183Z
+Stopped at: Completed 05-01-PLAN.md
 Resume file: None
