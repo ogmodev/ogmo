@@ -80,8 +80,9 @@ curl -s -O https://ogmo.dev/ogmo/free-matrix.json
 ```
 
 `zdr_eligible` is tri-state: `true` means the picked model is zero-data-retention, `false` means it
-is not, and `null` means the upstream did not publish it. Treat `null` as unknown, never as
-eligible. A null `model_id` means that combination failed or had no free pick.
+is not, and `null` means the upstream did not publish it - or that the row has no picked model
+(`model_id` is null, because the combination failed or had no free pick), in which case there is
+nothing to judge. Treat `null` as unknown, never as eligible.
 
 <!-- recipe: zdr-only -->
 ```bash
