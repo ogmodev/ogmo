@@ -46,13 +46,10 @@ def test_rows_shape() -> None:
         row = rows_by_label[label]
         assert tuple(asdict(row)) == _KEYS
         assert isinstance(row.model_id, str) and row.model_id
-        zdr_values = (
-            row.zdr_eligible,
-            row.trains_on_data,
-            row.retention_days,
-            row.limited_regions,
-        )
-        assert all(type(value) is bool or value is None for value in zdr_values)
+        # retention_days is int | None, so the boolean tri-state invariant does not apply to it.
+        boolean_values = (row.zdr_eligible, row.trains_on_data, row.limited_regions)
+        assert all(type(value) is bool or value is None for value in boolean_values)
+        assert row.retention_days is None or type(row.retention_days) is int
         picked = by_full_id[row.model_id]
         assert row.zdr_eligible is (picked.privacy.zdr if picked.privacy else None)
 
