@@ -48,7 +48,11 @@ two runs.
 ## Use fallbacks
 
 The CI publisher runs `select --format json --explain --top-n 3`, so each paid tier normally has an
-ordered fallback chain:
+ordered fallback chain. The examples below read a local `select.json`, so download it once:
+
+```bash
+curl -s -O https://ogmo.dev/ogmo/select.json
+```
 
 ```bash
 jq -r '.plans["go-plus"].fallbacks.heavy[]?' select.json
