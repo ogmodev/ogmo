@@ -273,6 +273,16 @@ def test_contract_gate_accepts_and_rejects(tmp_path: Path) -> None:
     string_zdr[0]["zdr_eligible"] = "Error"
     assert gate(string_zdr, "string-zdr") != 0
 
+    # Legacy sentinels and non-string identity fields are contract violations too.
+    for sentinel in ("Error", "None"):
+        sentinel_model = [dict(row) for row in valid_rows]
+        sentinel_model[0]["model_id"] = sentinel
+        assert gate(sentinel_model, f"sentinel-model-{sentinel}") != 0
+    for key in ("label", "flags"):
+        null_field = [dict(row) for row in valid_rows]
+        null_field[0][key] = None
+        assert gate(null_field, f"null-{key}") != 0
+
     string_retention = [dict(row) for row in valid_rows]
     string_retention[0]["retention_days"] = "None"
     assert gate(string_retention, "string-retention") != 0
