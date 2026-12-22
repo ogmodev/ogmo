@@ -40,8 +40,10 @@ def test_required_recipes_present() -> None:
     assert set(_recipes()) >= EXPECTED_RECIPES
 
 
-@pytest.mark.parametrize("name", sorted(EXPECTED_RECIPES))
+@pytest.mark.parametrize("name", sorted(_recipes()))
 def test_recipe_runs_verbatim(name: str) -> None:
+    # Parametrized over the extracted set, not EXPECTED_RECIPES: a newly marked
+    # block is executed automatically instead of silently drifting unexecuted.
     result = _run(_recipes()[name], _FIXTURES)
     assert result.returncode == 0
     assert result.stderr == ""
