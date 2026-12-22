@@ -4,16 +4,16 @@ milestone: v0.2
 current_phase: 6
 current_phase_name: Frozen v1 Schemas
 status: executing
-stopped_at: Phase 5 complete, ready to plan Phase 6
-last_updated: "2026-12-22T14:19:00.461Z"
-last_activity: 2026-12-21
-last_activity_desc: Phase 5 complete, transitioned to Phase 6
-state_head: ca2cecd75ef724ad3c2315ab6df2dbe5b48b60d1
+stopped_at: Completed 06-01-PLAN.md
+last_updated: "2026-12-22T14:28:15.508Z"
+last_activity: 2026-12-22
+last_activity_desc: Phase 6 execution started
+state_head: 29e9e90bb31b4e6d7cafbbd652fb56a0e5b37acd
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 17
-  completed_plans: 14
+  completed_plans: 15
 milestone_name: Control Plane & Ecosystem Signals
 ---
 
@@ -22,14 +22,14 @@ milestone_name: Control Plane & Ecosystem Signals
 See: .planning/PROJECT.md (updated 2026-12-14)
 
 **Core value:** Accurate Pareto tier selections at a stable public JSON endpoint, with transparent provenance and an honest warning whenever the intelligence behind the picks is stale.
-**Current focus:** Phase 5 — Free-Matrix ZDR Fields & Consumer Recipes
+**Current focus:** Phase 6 — Frozen v1 Schemas
 
 ## Current Position
 
-Phase: 6 (Frozen v1 Schemas) — READY TO EXECUTE
-Plan: Not started
+Phase: 6 (Frozen v1 Schemas) — EXECUTING
+Plan: 2 of 3
 Status: Ready to execute
-Last activity: 2026-12-21 — Phase 5 complete, transitioned to Phase 6
+Last activity: 2026-12-22 — Phase 6 execution started
 
 Progress: [███████░░░] 67%
 
@@ -72,6 +72,7 @@ Progress: [███████░░░] 67%
 | Phase 05 P05-01 | 3min | 3 tasks | 2 files |
 | Phase 05 P05-02 | 3min | 2 tasks | 5 files |
 | Phase 05 P03 | 2min | 3 tasks | 5 files |
+| Phase 06 P06-01 | 7min | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -111,6 +112,9 @@ Recent decisions affecting current work:
 - [Phase 05]: 05-02: a null free pick renders as '-' in both the analysis table and the Mermaid label, never None
 - [Phase 05]: Consumer recipes are executed verbatim offline from marked doc blocks, with the fixture directory as cwd
 - [Phase 05]: ZDR filtering is pinned to == true so false and unknown rows can never be treated as eligible
+- [Phase 06]: 06-01: check_schemas compares exact committed text and validate_dir prints error locations only (never the payload body); main() returns 1, never the AA-transient 4
+- [Phase 06]: 06-01: the upload if: requires steps.schema.outcome == 'success' because the pre-existing always() would otherwise re-enable the upload after a failed step
+- [Phase 06]: 06-01: Explanation requires only the 8-key intersection of both explain_tiers branches; every conditional key is declared but optional
 
 ### Pending Todos
 
@@ -130,6 +134,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-22T00:09:13.505Z
-Stopped at: Phase 5 complete, ready to plan Phase 6
+Last session: 2026-12-22T14:28:15.313Z
+Stopped at: Completed 06-01-PLAN.md
 Resume file: None

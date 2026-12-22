@@ -133,11 +133,11 @@ Plans:
   2. CI validates real emitter output before publish: regenerating the schemas from the emitter models produces zero diff (drift test passes), fixture and scheduled-live payloads validate clean, and a deliberately broken payload (removed required key) fails validation with a non-zero exit inside `optimize` before artifact upload — the last-good deploy stays served and the failure is never reported as neutral exit `4`.
   3. Real payloads containing every additive v0.2 field — capabilities, `health`, and the free-matrix ZDR fields — validate against the frozen v1 schemas, `select.json` still carries `schema_version: 1`, and a key-set diff against the pre-v0.2 fixture shows zero removed or renamed keys.
   4. The validator is dev/CI-only: `pyproject.toml` gains no new runtime dependency, and `uv run ruff check` plus the full offline `uv run pytest` suite pass at phase end.
-**Plans**: 3 plans
+**Plans**: 1/3 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 06-01-PLAN.md — Tracer: free-matrix schema end-to-end (model → committed v1 schema → drift/payload check → CI upload gate) plus select/models schemas (REQ-007)
+- [x] 06-01-PLAN.md — Tracer: free-matrix schema end-to-end (model → committed v1 schema → drift/payload check → CI upload gate) plus select/models schemas (REQ-007)
 
 **Wave 2** *(blocked on Wave 1)*
 - [ ] 06-02-PLAN.md — Payload matrix (v0.2-rich, empty/failed), broken-payload exit 1 (never 4), pre-v0.2 key-set superset lock (REQ-007)
@@ -158,4 +158,4 @@ One sanctioned overlap: Phase 3 may run in parallel with Phase 2 after the Phase
 | 3. Status / Health End-to-End | 4/4 | Complete    | 2026-12-20 |
 | 4. Token Profiles & requests_per_week | 0/0 | Removed (REQ-006 descoped) | 2026-12-21 |
 | 5. Free-Matrix ZDR Fields & Consumer Recipes | 3/3 | Complete    | 2026-12-21 |
-| 6. Frozen v1 Schemas | 0/3 | Planned | - |
+| 6. Frozen v1 Schemas | 1/3 | In Progress | - |
