@@ -13,6 +13,7 @@ import pytest
 _ROOT = Path(__file__).resolve().parents[1]
 _DOC = _ROOT / "docs" / "how-to" / "consume-published-json.md"
 _FIXTURES = _ROOT / "tests" / "fixtures" / "recipe"
+_CONTRACT = _ROOT / "scripts" / "free_matrix_contract.jq"
 _RECIPE = re.compile(r"<!-- recipe: (?P<name>[a-z0-9-]+) -->\n```bash\n(?P<code>.*?)```", re.DOTALL)
 
 pytestmark = pytest.mark.skipif(shutil.which("jq") is None, reason="jq not installed")
@@ -38,6 +39,17 @@ def _run(code: str, cwd: Path) -> subprocess.CompletedProcess[str]:
 
 def test_required_recipes_present() -> None:
     assert set(_recipes()) >= EXPECTED_RECIPES
+
+
+def test_free_matrix_fixture_satisfies_contract() -> None:
+    """The hand-written fixture the recipes read must keep matching the published gate."""
+    result = subprocess.run(
+        ["jq", "-e", "-f", str(_CONTRACT), str(_FIXTURES / "free-matrix.json")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 @pytest.mark.parametrize("name", sorted(_recipes()))
