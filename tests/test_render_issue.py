@@ -446,6 +446,15 @@ def test_models_rows_carry_capabilities() -> None:
     assert by_id["opencode-go/model-b"]["max_output"] == 512
 
 
+def test_capability_row_maps_zero_max_output_to_none() -> None:
+    """Zero is the unpublished default for limit.output/max_output and projects to None."""
+    from optimizer_issue.common import _capability_row
+
+    assert _capability_row({"max_output": 0}, {"limit": {"output": 0}})["max_output"] is None
+    assert _capability_row({"limit": {"output": 0}}, {"max_output": 4096})["max_output"] == 4096
+    assert _capability_row({"max_output": 0, "limit": {"output": 2048}})["max_output"] == 2048
+
+
 def test_models_rows_carry_health() -> None:
     """Every models.json row carries the explicit seven-key health object."""
     from optimizer_issue.common import build_models_rows

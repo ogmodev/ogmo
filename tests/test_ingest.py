@@ -2413,7 +2413,7 @@ def test_status_parse_near_match_and_base_unknown():
 
 def test_status_parse_state_passthrough_and_junk():
     health = parse_status(_status_fixture()).health
-    assert health["delta-contributor"].state == "maintenance"  # verbatim, never rewritten
+    assert health["delta-contributor"].state == "maintenance"
     payload = {
         "components": [
             {
@@ -2422,6 +2422,8 @@ def test_status_parse_state_passthrough_and_junk():
                     "not-a-dict",
                     {"id": 7, "status": "operational"},
                     {"id": "num-state", "status": 3},
+                    {"id": "mixed-case", "status": "  Degraded "},
+                    {"id": "variant", "status": "Major_Outage"},
                     {"id": "dup", "status": "operational"},
                     {"id": "dup", "status": "outage"},
                 ],
@@ -2429,8 +2431,10 @@ def test_status_parse_state_passthrough_and_junk():
         ]
     }
     parsed = parse_status(payload).health
-    assert set(parsed) == {"num-state", "dup"}
+    assert set(parsed) == {"num-state", "mixed-case", "variant", "dup"}
     assert parsed["num-state"].state == "unknown"
+    assert parsed["mixed-case"].state == "degraded"
+    assert parsed["variant"].state == "major_outage"
     assert parsed["dup"].state == "operational"  # first entry wins
 
 

@@ -557,7 +557,7 @@ def _capability_row(*sources: dict[str, Any]) -> dict[str, Any]:
     Each capability takes the first non-None value in source order (snapshot,
     rank, explanation), so a null that ``rank.json`` dropped survives. The
     ``max_output`` alias prefers each source's ``max_output`` then its nested
-    ``limit.output``.
+    ``limit.output``, mapping ``0`` (the unpublished default) to ``None``.
     """
     row: dict[str, Any] = {
         key: next((s.get(key) for s in sources if s.get(key) is not None), None)
@@ -570,7 +570,7 @@ def _capability_row(*sources: dict[str, Any]) -> dict[str, Any]:
             source.get("max_output"),
             limit.get("output") if isinstance(limit, dict) else None,
         ):
-            if value is not None:
+            if value is not None and (isinstance(value, bool) or value != 0):
                 row["max_output"] = value
                 return row
     return row

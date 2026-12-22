@@ -526,10 +526,73 @@ def test_cli_status_unavailable_selection(snap_path, tmp_path, capsys):
     save_snapshot(snap, path)
 
     args = ["select", "--plan", "go", "--snapshot", str(path), "--format", "json"]
-    baseline = run_cli_json(capsys, *args)
-    gated = run_cli_json(capsys, *args, "--exclude-outage", "--exclude-degraded")
+    baseline_out, baseline_err = run_cli_capture(capsys, *args)
+    baseline = json.loads(baseline_out)
+    assert "non-live or stale" not in baseline_err
+
+    gated_out, gated_err = run_cli_capture(capsys, *args, "--exclude-outage", "--exclude-degraded")
+    gated = json.loads(gated_out)
     assert gated["tiers"] == baseline["tiers"]
     assert all(gated["tiers"].values())
+    assert "status_source=unavailable" in gated_err
+    assert "--exclude-outage" in gated_err
+    assert "--exclude-degraded" in gated_err
+
+
+def test_cli_health_gate_warns_only_when_stale_or_nonlive(snap_path, tmp_path, capsys):
+    snap = load_snapshot(snap_path)
+    snap.metadata.status_source = "live"
+    snap.metadata.status_stale = False
+    fresh_path = tmp_path / "status-fresh.json"
+    save_snapshot(snap, fresh_path)
+
+    _, fresh_err = run_cli_capture(
+        capsys, "select", "--plan", "go", "--snapshot", str(fresh_path), "--exclude-outage"
+    )
+    assert "non-live or stale" not in fresh_err
+
+    snap.metadata.status_stale = True
+    stale_path = tmp_path / "status-stale.json"
+    save_snapshot(snap, stale_path)
+
+    _, stale_no_gate_err = run_cli_capture(
+        capsys, "select", "--plan", "go", "--snapshot", str(stale_path)
+    )
+    assert "non-live or stale" not in stale_no_gate_err
+
+    _, stale_err = run_cli_capture(
+        capsys, "select", "--plan", "go", "--snapshot", str(stale_path), "--exclude-degraded"
+    )
+    assert "status_stale=true" in stale_err
+    assert "--exclude-degraded" in stale_err
+
+
+def test_cli_gate_leaving_unbenchmarked_model_is_not_transient_aa(tmp_path, capsys):
+    benchmarked = make_model("no-vision", aa_iq=80.0, output=1.0, monthly_allowance=50.0)
+    unbenchmarked = make_model("vision-no-aa", vision=True, output=1.0, monthly_allowance=50.0)
+    metadata = SnapshotMetadata(
+        benchmark_source="unavailable",
+        benchmark_error="Artificial Analysis returned HTTP 429",
+        benchmark_error_transient=True,
+    )
+    path = write_snapshot(
+        tmp_path / "mixed-gate.json", [benchmarked, unbenchmarked], metadata=metadata
+    )
+
+    _, err = run_cli_capture(
+        capsys,
+        "select",
+        "--plan",
+        "go",
+        "--snapshot",
+        str(path),
+        "--require-vision",
+        expect=1,
+    )
+    assert "CapabilityGateError" in err
+    assert "--require-vision" in err
+    assert "Artificial Analysis" not in err
+    assert "BenchmarksUnavailableError" not in err
 
 
 def test_cli_rank_filters(snap_path, capsys):

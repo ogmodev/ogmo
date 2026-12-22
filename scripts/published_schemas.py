@@ -303,7 +303,15 @@ def validate_dir(path: Path) -> list[str]:
         try:
             # bytes: pydantic decodes UTF-8 itself, so a non-UTF-8 payload is a
             # ValidationError attributed to the file instead of a UnicodeDecodeError.
-            cls.model_validate_json((path / filename).read_bytes())
+            # strict=True enforces the published JSON Schema types without lax coercion.
+            raw = (path / filename).read_bytes()
+            cls.model_validate_json(raw, strict=True)
+            if cls is SelectPayload:
+                # pydantic accepts JSON true for Literal[1] because True == 1 in Python;
+                # Draft 2020-12 const: 1 rejects booleans.
+                parsed = json.loads(raw)
+                if isinstance(parsed, dict) and isinstance(parsed.get("schema_version"), bool):
+                    errors.append(f"{filename}: schema_version: Input should be 1, not a boolean")
         except (OSError, ValidationError) as exc:
             errors.append(_format_error(filename, exc))
     return errors

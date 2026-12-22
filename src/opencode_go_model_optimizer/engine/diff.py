@@ -37,6 +37,10 @@ CAPABILITY_FIELDS = (
     "structured_output",
 )
 
+# Tri-state capability flags added in v0.2. Absent fields in pre-v0.2 snapshots
+# deserialize as None, so None -> value is a backfill rather than model drift.
+TRISTATE_CAPABILITY_FIELDS = frozenset({"vision", "tool_calling", "reasoning", "structured_output"})
+
 PRIVACY_FIELDS = (
     "trains_on_data",
     "retention_days",
@@ -87,13 +91,18 @@ class SnapshotDiff(BaseModel):
 
 
 def _diff_fields(
-    old_dict: dict[str, Any], new_dict: dict[str, Any], fields: tuple[str, ...]
+    old_dict: dict[str, Any],
+    new_dict: dict[str, Any],
+    fields: tuple[str, ...],
+    *,
+    ignore_none_to_value: frozenset[str] = frozenset(),
 ) -> dict[str, tuple[Any, Any]]:
     """Return differing fields between two dictionaries."""
     return {
         field: (old_dict[field], new_dict[field])
         for field in fields
         if old_dict[field] != new_dict[field]
+        and not (field in ignore_none_to_value and old_dict[field] is None)
     }
 
 
@@ -175,12 +184,17 @@ def diff_snapshots(
         old_model = old_by_id[model_id]
         new_model = new_by_id[model_id]
 
-        for fields, extractor, store in (
-            (PRICING_FIELDS, _pricing, pricing_changes),
-            (CAPABILITY_FIELDS, _capabilities, capability_changes),
-            (PRIVACY_FIELDS, _privacy, privacy_changes),
+        for fields, extractor, store, ignore_none in (
+            (PRICING_FIELDS, _pricing, pricing_changes, frozenset()),
+            (CAPABILITY_FIELDS, _capabilities, capability_changes, TRISTATE_CAPABILITY_FIELDS),
+            (PRIVACY_FIELDS, _privacy, privacy_changes, frozenset()),
         ):
-            field_changes = _diff_fields(extractor(old_model), extractor(new_model), fields)
+            field_changes = _diff_fields(
+                extractor(old_model),
+                extractor(new_model),
+                fields,
+                ignore_none_to_value=ignore_none,
+            )
             if field_changes:
                 store[model_id] = field_changes
                 note(model_id, "modified", field_changes)

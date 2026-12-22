@@ -78,7 +78,7 @@ def test_published_artifact_validates(name: str) -> None:
         _require_ok(filename, response)
         _require_current_contract(http, name)
     # A schema violation on a 200 response under the matching contract is real.
-    cls.model_validate_json(response.text)
+    cls.model_validate_json(response.text, strict=True)
 
 
 @pytest.mark.live

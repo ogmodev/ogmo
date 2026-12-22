@@ -435,6 +435,68 @@ def test_undecodable_payload_is_reported(tmp_path: Path) -> None:
     assert "Traceback" not in proc.stderr
 
 
+@pytest.mark.parametrize(
+    ("artifact", "field", "bad_value"),
+    [
+        ("free-matrix", "zdr_eligible", "yes"),
+        ("free-matrix", "retention_days", "30"),
+        ("free-matrix", "trains_on_data", 0),
+        ("select", "schema_version", True),
+    ],
+)
+def test_type_coercible_payload_rejected_strict(
+    artifact: str,
+    field: str,
+    bad_value: object,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Type-coercible JSON values accepted by lax pydantic must fail --validate-dir."""
+    site = tmp_path / "site"
+    site.mkdir()
+    select_payload = _publish_select(capsys, _FIXTURE)
+    rank_payload = run_cli_json(
+        capsys,
+        "rank",
+        "--plan",
+        "go",
+        "--snapshot",
+        str(_FIXTURE),
+        "--format",
+        "json",
+        "--allow-global-region",
+        "--allow-free-training",
+    )
+    _write_json(site / "select.json", select_payload)
+    _write_json(
+        site / "models.json",
+        _models_rows(
+            select_payload,
+            rank_payload["models"],
+            json.loads(_FIXTURE.read_text(encoding="utf-8")),
+        ),
+    )
+    _write_json(
+        site / "free-matrix.json",
+        [asdict(row) for row in _FREE_MOD.build_rows(_FIXTURE, "go", at=_AT)],
+    )
+    assert _validate_site(site).returncode == 0
+
+    filename, _ = _MOD.ARTIFACTS[artifact]
+    payload = json.loads((site / filename).read_text(encoding="utf-8"))
+    if artifact == "free-matrix":
+        payload[0][field] = bad_value
+    else:
+        payload[field] = bad_value
+    _write_json(site / filename, payload)
+
+    errors = _MOD.validate_dir(site)
+    assert any(error.startswith(f"{filename}:") and field in error for error in errors), errors
+    proc = _validate_site(site)
+    assert proc.returncode == 1
+    assert filename in proc.stderr
+
+
 # Pre-v0.2 published key sets, captured from commit a01a720 (the last v0.1
 # commit) by running its CLI against tests/fixtures/live_snapshot.json.
 # 06-RESEARCH.md § Pitfall 8 records the recursive diff: 0 removed or renamed keys.

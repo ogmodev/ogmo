@@ -426,7 +426,19 @@ _HEALTH_FLAG_COMBOS = [
 
 @pytest.mark.parametrize("flags", _HEALTH_FLAG_COMBOS, ids=lambda flags: "+".join(flags) or "none")
 @pytest.mark.parametrize(
-    "state", ["operational", "degraded", "outage", "maintenance", "unknown", None]
+    "state",
+    [
+        "operational",
+        "degraded",
+        "Degraded",
+        "outage",
+        "  OUTAGE ",
+        "major_outage",
+        "partial_outage",
+        "maintenance",
+        "unknown",
+        None,
+    ],
 )
 def test_health_gate_reason_matrix(state, flags):
     model = make_model("subject", aa_iq=80.0, output=1.0, monthly_allowance=50.0)
@@ -434,13 +446,14 @@ def test_health_gate_reason_matrix(state, flags):
         model.health = ModelHealth(state=state)
     criteria = SelectionCriteria(**dict.fromkeys(flags, True))
 
+    norm = state.strip().lower() if state is not None else None
     expected: list[str] = []
-    if state == "outage":
+    if norm in {"outage", "major_outage", "partial_outage"}:
         if "exclude_outage" in flags:
-            expected.append("health state outage (--exclude-outage)")
+            expected.append(f"health state {norm} (--exclude-outage)")
         if "exclude_degraded" in flags:
-            expected.append("health state outage (--exclude-degraded)")
-    elif state == "degraded" and "exclude_degraded" in flags:
+            expected.append(f"health state {norm} (--exclude-degraded)")
+    elif norm == "degraded" and "exclude_degraded" in flags:
         expected.append("health state degraded (--exclude-degraded)")
 
     assert health_reasons(model, criteria) == expected
@@ -1837,10 +1850,29 @@ def test_capability_emptied_pool_is_not_an_aa_failure(allocator):
     assert "Artificial Analysis" not in str(excinfo.value)
     assert not isinstance(excinfo.value, BenchmarksUnavailableError)
 
-    # A non-empty pool without benchmarks still reports the real AA failure.
+    # A single unbenchmarked vision-capable model still reports the real AA failure.
     unbenchmarked = [make_model("vision-no-aa", vision=True, output=1.0, monthly_allowance=50.0)]
     with pytest.raises(BenchmarksUnavailableError, match="no eligible models"):
         allocator(unbenchmarked, SelectionCriteria(require_vision=True))
+
+    # If the gate removes the benchmarked model(s) and leaves only unbenchmarked
+    # models, it is still a gate outcome, not an AA failure.
+    mixed = [
+        make_model("no-vision", aa_iq=80.0, output=1.0, monthly_allowance=50.0),
+        make_model("vision-no-aa", vision=True, output=1.0, monthly_allowance=50.0),
+    ]
+    with pytest.raises(CapabilityGateError, match="--require-vision") as mixed_exc:
+        allocator(mixed, SelectionCriteria(require_vision=True))
+    assert "Artificial Analysis" not in str(mixed_exc.value)
+    assert not isinstance(mixed_exc.value, BenchmarksUnavailableError)
+
+    outage = make_model("outage-aa", aa_iq=80.0, output=1.0, monthly_allowance=50.0)
+    outage.health = ModelHealth(state="outage")
+    healthy_unbenchmarked = make_model("healthy-no-aa", output=1.0, monthly_allowance=50.0)
+    with pytest.raises(CapabilityGateError, match="--exclude-outage") as health_exc:
+        allocator([outage, healthy_unbenchmarked], SelectionCriteria(exclude_outage=True))
+    assert "Artificial Analysis" not in str(health_exc.value)
+    assert not isinstance(health_exc.value, BenchmarksUnavailableError)
 
 
 def test_coding_only_paid_benchmark_satisfies_aa_requirement():

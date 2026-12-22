@@ -15,6 +15,6 @@ and all(.[];
   and (.flags | type == "string")
   and (.zdr_eligible | . == null or type == "boolean")
   and (.trains_on_data | . == null or type == "boolean")
-  and (.retention_days | . == null or type == "number")
+  and (.retention_days | . == null or (type == "number" and . == floor))
   and (.limited_regions | . == null or type == "boolean")
 )

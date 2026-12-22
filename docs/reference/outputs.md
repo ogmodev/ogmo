@@ -163,7 +163,7 @@ plan. Keyed by tier. Each entry includes:
 | `bpe` | Bidirectional Pareto Efficiency; `1.000` for frontier models |
 | `is_pareto` | Whether the model is on the frontier |
 | `context` | Context window |
-| `max_output` | Output token limit, aliased from `limit.output`; a formatter alias, never a stored field |
+| `max_output` | Output token limit, aliased from `limit.output` (`null` when unpublished/`0`); a formatter alias, never a stored field |
 | `vision`, `tool_calling`, `reasoning`, `structured_output` | Capability tri-state: `true`, `false` or `null` (`null` = not published upstream) |
 | `health` | Health object with the seven keys below; unknown when the model is not monitored |
 | `requests_per_5h`, `requests_per_month` | Console request estimates, when available |
@@ -177,7 +177,7 @@ empty tier:
 
 | Field | Meaning |
 | --- | --- |
-| `state` | Upstream status verbatim (`operational`, `degraded`, `outage`, ...); `"unknown"` when the model is not monitored |
+| `state` | Upstream status normalized to lowercase (`operational`, `degraded`, `outage`, ...); `"unknown"` when the model is not monitored |
 | `degraded_windows_7d` | Windows in the last 7 days where the model was degraded, or `null` when never observed |
 | `outage_windows_7d` | Windows in the last 7 days where the model was in outage, or `null` when never observed |
 | `observed_ttft_s` | Observed time to first token in seconds, or `null` |

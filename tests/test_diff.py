@@ -241,9 +241,25 @@ def test_diff_reports_capability_change_across_milestone_boundary(tmp_path):
     )
     diff = diff_snapshots(old_snap, new_snap, plan="go")
 
-    assert diff.capability_changes["boundary"]["vision"] == (None, True)
-    assert diff.capability_changes["boundary"]["tool_calling"] == (None, False)
-    assert "reasoning" not in diff.capability_changes["boundary"]
+    # Backfilling None -> value on the new tri-state fields must not flood the first diff.
+    assert diff.capability_changes == {}
+    assert diff.has_changes() is False
+
+    # Transitions between known values (and known -> None) are still reported.
+    v2_old = _snapshot(
+        "2026-02-01T00:00:00Z",
+        [make_model("boundary", **fields, vision=True, tool_calling=False, reasoning=True)],
+    )
+    v2_new = _snapshot(
+        "2026-03-01T00:00:00Z",
+        [make_model("boundary", **fields, vision=False, tool_calling=True, reasoning=None)],
+    )
+    v2_diff = diff_snapshots(v2_old, v2_new, plan="go")
+    assert v2_diff.capability_changes["boundary"] == {
+        "vision": (True, False),
+        "tool_calling": (False, True),
+        "reasoning": (True, None),
+    }
 
 
 def test_diff_snapshots_requires_eligible_paid_benchmarks():

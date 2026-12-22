@@ -351,14 +351,18 @@ jobs:
             fi
           } > out/full_output.txt
 
-          uv run python scripts/build_free_matrix.py \
-            --snapshot out/snapshot.json \
-            --plan "$OPTIMIZER_PLAN" \
-            --output out/free-matrix.json
-          if ! jq -e -f scripts/free_matrix_contract.jq out/free-matrix.json > /dev/null; then
-            echo "::error::free-matrix.json violates the published contract (scripts/free_matrix_contract.jq)"
-            jq . out/free-matrix.json >&2 || true
-            exit 1
+          if [[ "$optimizer_status" -eq 0 ]]; then
+            if ! uv run python scripts/build_free_matrix.py \
+              --snapshot out/snapshot.json \
+              --plan "$OPTIMIZER_PLAN" \
+              --output out/free-matrix.json; then
+              echo "::error::build_free_matrix.py failed."
+              optimizer_status=1
+            elif ! jq -e -f scripts/free_matrix_contract.jq out/free-matrix.json > /dev/null; then
+              echo "::error::free-matrix.json violates the published contract (scripts/free_matrix_contract.jq)"
+              jq . out/free-matrix.json >&2 || true
+              optimizer_status=1
+            fi
           fi
 
           if [[ "$optimizer_status" -eq 0 ]]; then

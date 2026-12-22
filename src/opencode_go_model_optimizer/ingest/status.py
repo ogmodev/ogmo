@@ -54,8 +54,8 @@ def _go_breakdown(payload: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _state(value: Any) -> str:
-    """Upstream status verbatim; anything that is not a non-empty string is unknown."""
-    return value.strip() if isinstance(value, str) and value.strip() else "unknown"
+    """Normalized lowercase upstream status; non-strings or blank strings become unknown."""
+    return value.strip().lower() if isinstance(value, str) and value.strip() else "unknown"
 
 
 def _positive(value: Any) -> float | None:

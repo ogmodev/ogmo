@@ -271,6 +271,20 @@ def test_workflow_uses_builder() -> None:
     assert "Allow both (CI setting)|--allow-global-region --allow-free-training" not in text
     assert 'model_id="Error"' not in text
 
+    # The free-matrix build/gate must be gated on optimizer_status == 0 and fold
+    # failures into optimizer_status instead of exiting early under bash -e.
+    step = text.split("- name: Run optimizer", 1)[1].split(
+        "- name: Validate published artifacts", 1
+    )[0]
+    guard_idx = step.index('if [[ "$optimizer_status" -eq 0 ]]; then')
+    build_idx = step.index("scripts/build_free_matrix.py")
+    gate_idx = step.index("scripts/free_matrix_contract.jq")
+    output_idx = step.index('echo "optimizer_status=$optimizer_status" >> "$GITHUB_OUTPUT"')
+    assert guard_idx < build_idx < gate_idx < output_idx
+    assert "::error::build_free_matrix.py failed." in step
+    assert "exit 1" not in step[:output_idx]
+    assert step.count("optimizer_status=1") >= 2
+
 
 @pytest.mark.skipif(shutil.which("jq") is None, reason="jq not installed")
 def test_contract_gate_accepts_and_rejects(tmp_path: Path) -> None:
@@ -309,6 +323,16 @@ def test_contract_gate_accepts_and_rejects(tmp_path: Path) -> None:
     string_retention = [dict(row) for row in valid_rows]
     string_retention[0]["retention_days"] = "None"
     assert gate(string_retention, "string-retention") != 0
+
+    for bad_retention, name in ((30.5, "float-retention"), (True, "bool-retention")):
+        bad = [dict(row) for row in valid_rows]
+        bad[0]["retention_days"] = bad_retention
+        assert gate(bad, name) != 0
+
+    for good_retention, name in ((0, "zero-retention"), (30, "int-retention"), (None, "null-ret")):
+        good = [dict(row) for row in valid_rows]
+        good[0]["retention_days"] = good_retention
+        assert gate(good, name) == 0
 
     dropped_key = [dict(row) for row in valid_rows]
     del dropped_key[0]["limited_regions"]

@@ -22,6 +22,7 @@ from opencode_go_model_optimizer.cli_parser import (
 from opencode_go_model_optimizer.cli_parser import _split_prefer_item, parse_args
 from opencode_go_model_optimizer.engine.criteria import (
     SelectionCriteria,
+    active_health_gates,
     capability_reasons,
     health_reasons,
     passes_privacy,
@@ -345,6 +346,23 @@ def _warn_unmatched_preferred(
         _warn(f"preferred model '{model_id}' for tier '{tier}' {reason}; ignoring")
 
 
+def _warn_stale_or_nonlive_health(metadata: SnapshotMetadata, criteria: SelectionCriteria) -> None:
+    """Warn on stderr when active health gates run against stale or non-live status data."""
+    gates = active_health_gates(criteria)
+    if not gates:
+        return
+    reasons: list[str] = []
+    if metadata.status_source != "live":
+        reasons.append(f"status_source={metadata.status_source}")
+    if metadata.status_stale is True:
+        reasons.append("status_stale=true")
+    if reasons:
+        _warn(
+            f"active health gate(s) ({', '.join(gates)}) running against "
+            f"non-live or stale status data ({', '.join(reasons)})"
+        )
+
+
 def _enrich_benchmark_error(
     exc: BenchmarksUnavailableError, metadata: SnapshotMetadata
 ) -> BenchmarksUnavailableError:
@@ -581,6 +599,7 @@ def _prepare_selection_context(
     plan = effective_plan(snap.plan, args.plan, snap.models)
     models = attach_health(plan_models(snap.models, plan), snap.metadata)
     criteria = replace(_criteria_from_args(args), plan=plan)
+    _warn_stale_or_nonlive_health(snap.metadata, criteria)
     return loaded, models, plan, criteria
 
 
@@ -591,6 +610,7 @@ def _prepare_selections(
     loaded = _loaded_snapshot(args, plan=args.plan or DEFAULT_PLAN, path=args.snapshot)
     snap = loaded.snapshot
     base_criteria = _criteria_from_args(args)
+    _warn_stale_or_nonlive_health(snap.metadata, base_criteria)
     profiles = tuple(PROFILE_SPECS) if getattr(args, "all_profiles", False) else (args.profile,)
     requested_plans = PLANS if args.plan is None else (args.plan,)
     by_profile: dict[str, dict[str, PlanSelection]] = {}

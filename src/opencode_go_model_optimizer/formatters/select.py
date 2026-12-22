@@ -206,7 +206,7 @@ def explain_tiers(
                 "bpe": round(m.bpe, 4) if m.bpe is not None else None,
                 "is_pareto": m.is_pareto,
                 "context": m.limit.context,
-                "max_output": m.limit.output,
+                "max_output": m.limit.output or None,
                 "vision": m.vision,
                 "tool_calling": m.tool_calling,
                 "reasoning": m.reasoning,

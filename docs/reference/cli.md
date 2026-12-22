@@ -146,8 +146,10 @@ because only a published `true` proves the capability. With no capability flag s
 excluded for capability.
 
 Health filters fail open but are labelled: unknown or missing health passes both flags, and only
-a known `outage` state (plus `degraded` for `--exclude-degraded`) is excluded. A status feed
-outage therefore can never empty a tier. Excluded models list
+known outage states (`outage`, `major_outage`, `partial_outage`, plus `degraded` for
+`--exclude-degraded`, matched case-insensitively) are excluded. A status feed outage therefore can
+never empty a tier. When an active health filter runs against non-live or stale status metadata,
+a warning is written to stderr while preserving fail-open behavior. Excluded models list
 `health state <state> (--exclude-<flag>)` in their reasons.
 
 ### Selection and command-specific

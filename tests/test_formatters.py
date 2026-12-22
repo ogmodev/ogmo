@@ -556,11 +556,15 @@ def test_explain_tiers_structured_output_key():
 
 def test_explain_tiers_max_output_alias():
     m = make_model("mo-1", max_output=8192)
-    expl = explain_tiers({"heavy": m.full_id, "light": ""}, [m])
+    unpublished = make_model("mo-0", max_output=0)
+    expl = explain_tiers(
+        {"heavy": m.full_id, "balanced": unpublished.full_id, "light": ""}, [m, unpublished]
+    )
 
-    for tier in ("heavy", "light"):
+    for tier in ("heavy", "balanced", "light"):
         assert "max_output" in expl[tier]
     assert expl["heavy"]["max_output"] == m.limit.output
+    assert expl["balanced"]["max_output"] is None
     assert expl["light"]["max_output"] is None
     # The alias has no stored twin on the model.
     assert "max_output" not in NormalizedModel.model_fields

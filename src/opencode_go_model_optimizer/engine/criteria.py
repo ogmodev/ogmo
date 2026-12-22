@@ -105,17 +105,21 @@ def active_capability_gates(c: SelectionCriteria) -> list[str]:
 
 # Health gates are deliberately fail-open: only KNOWN-bad states match, and an
 # unknown/missing state can never empty a tier.
+_OUTAGE_STATES: frozenset[str] = frozenset({"outage", "major_outage", "partial_outage"})
+_DEGRADED_STATES: frozenset[str] = frozenset({"degraded", *_OUTAGE_STATES})
 _HEALTH_GATES: tuple[tuple[str, frozenset[str]], ...] = (
-    ("exclude_outage", frozenset({"outage"})),
-    ("exclude_degraded", frozenset({"degraded", "outage"})),
+    ("exclude_outage", _OUTAGE_STATES),
+    ("exclude_degraded", _DEGRADED_STATES),
 )
 
 
 def health_reasons(m: NormalizedModel, c: SelectionCriteria) -> list[str]:
     """Named reasons for active health filters matching a KNOWN state; unknown passes."""
     health = m.health
-    state = health.state if health is not None else None
-    if state is None:
+    state = (
+        health.state.strip().lower() if health is not None and health.state is not None else None
+    )
+    if not state:
         return []
     return [
         f"health state {state} (--{flag.replace('_', '-')})"
