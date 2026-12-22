@@ -4,16 +4,16 @@ milestone: v0.2
 current_phase: 5
 current_phase_name: Free-Matrix ZDR Fields & Consumer Recipes
 status: executing
-stopped_at: Completed 05-01-PLAN.md
-last_updated: "2026-12-22T00:00:00.302Z"
+stopped_at: Completed 05-02-PLAN.md
+last_updated: "2026-12-22T00:05:28.639Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 5 execution started
-state_head: 22104afbad6fa6e7e40b8a8e2b255f7fc7bf1e99
+state_head: c052e620e579236b9d100fd1ca3cc12ae2eda537
 progress:
   total_phases: 6
   completed_phases: 3
   total_plans: 14
-  completed_plans: 12
+  completed_plans: 13
 milestone_name: Control Plane & Ecosystem Signals
 ---
 
@@ -27,7 +27,7 @@ See: .planning/PROJECT.md (updated 2026-12-14)
 ## Current Position
 
 Phase: 5 (Free-Matrix ZDR Fields & Consumer Recipes) — EXECUTING
-Plan: 2 of 3
+Plan: 3 of 3
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 5 execution started
 
@@ -69,6 +69,7 @@ Progress: [█████░░░░░] 50%
 | Phase 03 P03 | 3min | 3 tasks | 8 files |
 | Phase 03 P04 | 4min | 3 tasks | 5 files |
 | Phase 05 P05-01 | 3min | 3 tasks | 2 files |
+| Phase 05 P05-02 | 3min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -103,6 +104,9 @@ Recent decisions affecting current work:
 - [Phase 05]: 05-01: zdr_eligible is Privacy.zdr verbatim; missing privacy yields four nulls, never False defaults
 - [Phase 05]: 05-01: failed or empty-pick combos keep every key with null values (no sentinel strings)
 - [Phase 05]: 05-01: COMBOS pairs display flags with criteria overrides; per-combo deep copies make row order irrelevant
+- [Phase 05]: 05-02: the free-matrix gate is a checked-in jq file so CI and pytest execute identical bytes
+- [Phase 05]: 05-02: the gate enforces key presence and types; a sentinel string fails, zdr_eligible false passes
+- [Phase 05]: 05-02: a null free pick renders as '-' in both the analysis table and the Mermaid label, never None
 
 ### Pending Todos
 
@@ -122,6 +126,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-22T00:00:00.183Z
-Stopped at: Completed 05-01-PLAN.md
+Last session: 2026-12-22T00:05:28.475Z
+Stopped at: Completed 05-02-PLAN.md
 Resume file: None

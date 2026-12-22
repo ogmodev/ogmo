@@ -112,14 +112,14 @@ Plans:
   2. No ZDR field in any row contains the string sentinels `"Error"` or `"None"`; failure rows expose the same keys with `null` values.
   3. Each `docs/` recipe runs verbatim with `jq` against the fixture/published `free-matrix.json` and `select.json`: the agent `fallback_models` chain recipe lists the primary model first followed by its fallbacks in order, and the ZDR-only recipe (`select(.zdr_eligible == true)`) returns only rows proven ZDR-eligible.
   4. The named OpenCode v2 plugin-options recipe form and the v1 `agent` config form both produce parseable config output from the same published `select.json` tiers, demonstrated against fixture artifacts.
-**Plans**: 1/3 plans executed
+**Plans**: 2/3 plans executed
 
 Plans:
 **Wave 1**
 - [x] 05-01-PLAN.md — Tracer: typed free-matrix builder (one combo end-to-end, then four combos, failure/tri-state rows) (REQ-008)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 05-02-PLAN.md — Workflow builder swap + shared jq contract gate; null-safe analysis renderer (REQ-008)
+- [x] 05-02-PLAN.md — Workflow builder swap + shared jq contract gate; null-safe analysis renderer (REQ-008)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 05-03-PLAN.md — Verbatim-tested consumer recipes (chain, ZDR-only, v1/v2 config forms), reference docs, final phase gate (REQ-008)
@@ -147,5 +147,5 @@ One sanctioned overlap: Phase 3 may run in parallel with Phase 2 after the Phase
 | 2. Capabilities End-to-End | 4/4 | Complete    | 2026-12-18 |
 | 3. Status / Health End-to-End | 4/4 | Complete    | 2026-12-20 |
 | 4. Token Profiles & requests_per_week | 0/0 | Removed (REQ-006 descoped) | 2026-12-21 |
-| 5. Free-Matrix ZDR Fields & Consumer Recipes | 1/3 | In Progress | - |
+| 5. Free-Matrix ZDR Fields & Consumer Recipes | 2/3 | In Progress | - |
 | 6. Frozen v1 Schemas | 0/TBD | Not started | - |
