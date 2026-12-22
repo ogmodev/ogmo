@@ -351,3 +351,144 @@ def test_broken_payload_exits_1(
     assert proc.returncode != 4
     assert filename in proc.stderr
     assert model_id not in proc.stderr
+
+
+# Pre-v0.2 published key sets, captured from commit a01a720 (the last v0.1
+# commit) by running its CLI against tests/fixtures/live_snapshot.json.
+# 06-RESEARCH.md § Pitfall 8 records the recursive diff: 0 removed or renamed keys.
+PRE_V0_2_ROOT = {
+    "excluded",
+    "explanations",
+    "fallbacks",
+    "generated_at",
+    "intelligence_fetched_at",
+    "names",
+    "opencode_fetched_at",
+    "plan",
+    "plans",
+    "profiles",
+    "schema_version",
+    "settings",
+    "snapshot",
+    "tiers",
+}
+PRE_V0_2_PLAN = {
+    "excluded",
+    "explanations",
+    "fallbacks",
+    "generated_at",
+    "intelligence_fetched_at",
+    "names",
+    "opencode_fetched_at",
+    "plan",
+    "profiles",
+    "settings",
+    "snapshot",
+    "tiers",
+}
+PRE_V0_2_PROFILE = {
+    "excluded",
+    "explanations",
+    "fallbacks",
+    "generated_at",
+    "intelligence_fetched_at",
+    "names",
+    "opencode_fetched_at",
+    "plan",
+    "settings",
+    "snapshot",
+    "tiers",
+}
+PRE_V0_2_EXPLANATION = {
+    "aa_engineering",
+    "aa_iq",
+    "bpe",
+    "context",
+    "is_pareto",
+    "model_id",
+    "monthly_allowance",
+    "name",
+    "output_cost_per_1m",
+    "privacy",
+    "quota_burn_pct",
+    "requests_per_5h",
+    "requests_per_month",
+    "speed_tps",
+    "turn_cost_usd",
+}
+PRE_V0_2_PRIVACY = {
+    "agreement_valid_until",
+    "limited_regions",
+    "note",
+    "requires_global_region",
+    "retention_days",
+    "trains_on_data",
+    "zdr",
+}
+PRE_V0_2_SNAPSHOT = {"benchmark_source", "benchmark_stats", "source"}
+PRE_V0_2_SETTINGS = {
+    "allow_free_training",
+    "allow_global_region",
+    "allow_paid_training",
+    "at",
+    "max_burn",
+    "max_output_cost",
+    "max_retention_days",
+    "min_context",
+    "min_output",
+    "prefer",
+    "price_basis",
+    "profile",
+    "require_zdr",
+    "skip",
+    "top_n",
+    "weights",
+}
+PRE_V0_2_MODELS_ROW = {"aa_ranking", "model_id", "name", "rank", "reason", "status", "tiers"}
+PRE_V0_2_FREE_MATRIX_ROW = {"label", "flags", "model_id"}
+
+
+def test_pre_v0_2_keys_are_subsets(capsys: pytest.CaptureFixture[str]) -> None:
+    """Every v0.1 published key survives in today's output and schema_version stays 1."""
+    select_payload = _publish_select(capsys, _FIXTURE)
+    rank_payload = run_cli_json(
+        capsys,
+        "rank",
+        "--plan",
+        "go",
+        "--snapshot",
+        str(_FIXTURE),
+        "--format",
+        "json",
+        "--allow-global-region",
+        "--allow-free-training",
+    )
+    models_rows = _models_rows(
+        select_payload,
+        rank_payload["models"],
+        json.loads(_FIXTURE.read_text(encoding="utf-8")),
+    )
+    matrix_rows = [asdict(row) for row in _FREE_MOD.build_rows(_FIXTURE, "go", at=_AT)]
+
+    assert select_payload["schema_version"] == 1
+    assert set(select_payload) >= PRE_V0_2_ROOT
+    assert set(select_payload["snapshot"]) >= PRE_V0_2_SNAPSHOT
+    assert set(select_payload["settings"]) >= PRE_V0_2_SETTINGS
+    for plan in select_payload["plans"].values():
+        assert set(plan) >= PRE_V0_2_PLAN
+        assert set(plan["snapshot"]) >= PRE_V0_2_SNAPSHOT
+        assert set(plan["settings"]) >= PRE_V0_2_SETTINGS
+        for profile in plan["profiles"].values():
+            assert set(profile) >= PRE_V0_2_PROFILE
+            assert set(profile["snapshot"]) >= PRE_V0_2_SNAPSHOT
+            assert set(profile["settings"]) >= PRE_V0_2_SETTINGS
+
+    explanations = _all_explanations(select_payload)
+    assert set().union(*(set(entry) for entry in explanations)) >= PRE_V0_2_EXPLANATION
+    privacy = [entry["privacy"] for entry in explanations if "privacy" in entry]
+    assert set().union(*(set(record) for record in privacy)) >= PRE_V0_2_PRIVACY
+
+    for row in models_rows:
+        assert set(row) >= PRE_V0_2_MODELS_ROW
+    for row in matrix_rows:
+        assert set(row) >= PRE_V0_2_FREE_MATRIX_ROW
