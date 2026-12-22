@@ -9,7 +9,11 @@ from pathlib import Path
 
 import pytest
 
+from opencode_go_model_optimizer.constants import bare_model_id
+from opencode_go_model_optimizer.ingest.models import ModelHealth, Privacy
+from opencode_go_model_optimizer.ingest.snapshot import load_snapshot, save_snapshot
 from tests.conftest import load_script, run_cli_json
+from tests.factories import write_snapshot
 from tests.test_baseline_golden import PUBLISH_FLAGS
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -20,6 +24,19 @@ _FIXTURE = _ROOT / "tests" / "fixtures" / "live_snapshot.json"
 _WORKFLOW = _ROOT / ".github" / "workflows" / "run-optimizer.yml"
 _AT = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
 _SCHEMA_STEP = "Validate published artifacts against v1 schemas"
+_ALWAYS_EXPLANATION_KEYS = {
+    "model_id",
+    "name",
+    "max_output",
+    "vision",
+    "tool_calling",
+    "reasoning",
+    "structured_output",
+    "health",
+}
+_CAPABILITY_FIELDS = ("vision", "tool_calling", "reasoning", "structured_output")
+# Rotated across the mutation targets so every capability field sees all three values.
+_TRI_STATE = (True, False, None)
 
 
 def test_committed_schemas_match_models() -> None:
@@ -63,18 +80,8 @@ def test_select_empty_tier_explanation(snap_path: Path, capsys: pytest.CaptureFi
     """An empty tier emits exactly the eight always-present explanation keys."""
     payload = _publish_select(capsys, snap_path)
     zdr = _publish_select(capsys, snap_path, "--require-zdr")
-    eight = {
-        "model_id",
-        "name",
-        "max_output",
-        "vision",
-        "tool_calling",
-        "reasoning",
-        "structured_output",
-        "health",
-    }
     explanations = [*payload["explanations"].values(), *zdr["explanations"].values()]
-    assert any(set(entry) == eight for entry in explanations)
+    assert any(set(entry) == _ALWAYS_EXPLANATION_KEYS for entry in explanations)
 
 
 def test_select_schema_requires_only_always_emitted_keys() -> None:
@@ -142,3 +149,129 @@ def test_workflow_gates_upload_on_schema_validation() -> None:
     schema_block = text.split(_SCHEMA_STEP, 1)[1].split("- name:", 1)[0]
     assert "UV_NO_SYNC" in schema_block
     assert "continue-on-error" not in schema_block
+
+
+def _all_explanations(payload: dict) -> list[dict]:
+    """Every explanation in a select payload: root, each plan and each profile."""
+    entries = list((payload.get("explanations") or {}).values())
+    for plan in (payload.get("plans") or {}).values():
+        entries.extend((plan.get("explanations") or {}).values())
+        for profile in (plan.get("profiles") or {}).values():
+            entries.extend((profile.get("explanations") or {}).values())
+    return entries
+
+
+def _models_rows(
+    select_payload: dict, rank_models: list[dict], snapshot_payload: dict
+) -> list[dict]:
+    """Build models.json rows through the real renderer emitter."""
+    load_script("render_optimizer_issue", _RENDER_SCRIPT)  # puts scripts/ on sys.path
+    from optimizer_issue.common import build_models_rows
+
+    return build_models_rows(select_payload, rank_models, snapshot_payload)
+
+
+def _mutated_rich_snapshot(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> tuple[Path, set[str], str]:
+    """Save the frozen fixture with every additive v0.2 field populated on the picked models."""
+    baseline_select = _publish_select(capsys, _FIXTURE)
+    baseline_rows = _FREE_MOD.build_rows(_FIXTURE, "go", at=_AT)
+    free_pick = next(row.model_id for row in baseline_rows if row.model_id is not None)
+    targets = {entry["model_id"] for entry in _all_explanations(baseline_select)}
+
+    snap = load_snapshot(_FIXTURE)
+    by_full_id = {model.full_id: model for model in snap.models}
+    for index, model_id in enumerate(sorted(targets)):
+        for offset, field in enumerate(_CAPABILITY_FIELDS):
+            setattr(by_full_id[model_id], field, _TRI_STATE[(index + offset) % len(_TRI_STATE)])
+    by_full_id[free_pick].privacy = Privacy(
+        zdr=True,
+        trains_on_data=False,
+        retention_days=0,
+        limited_regions=True,
+        requires_global_region=False,
+    )
+    unpicked = next(model for model in snap.models if model.full_id not in targets)
+    unpicked.privacy = None
+    for model_id in targets:
+        snap.metadata.health[bare_model_id(model_id)] = ModelHealth(
+            state="operational",
+            degraded_windows_7d=0,
+            outage_windows_7d=0,
+            observed_ttft_s=0.4,
+            observed_tps=85.0,
+            fetched_at="2026-12-21T00:00:00Z",
+            scope="go",
+        )
+    rich = tmp_path / "rich_snapshot.json"
+    save_snapshot(snap, rich)
+    return rich, targets, free_pick
+
+
+def test_rich_payloads_validate(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """v0.2-rich select, models and free-matrix payloads validate against the v1 schemas."""
+    rich, targets, free_pick = _mutated_rich_snapshot(tmp_path, capsys)
+
+    rich_payload = json.loads(rich.read_text(encoding="utf-8"))
+    targeted = [model for model in rich_payload["models"] if model["full_id"] in targets]
+    for field in _CAPABILITY_FIELDS:
+        assert {model.get(field) for model in targeted} == {True, False, None}
+    assert rich_payload["metadata"]["health"]
+    free_model = next(model for model in rich_payload["models"] if model["full_id"] == free_pick)
+    assert free_model["privacy"]["zdr"] is True
+
+    select_payload = run_cli_json(
+        capsys,
+        "select",
+        "--snapshot",
+        str(rich),
+        "--all-profiles",
+        "--explain",
+        "--top-n",
+        "3",
+        "--allow-global-region",
+        "--allow-free-training",
+    )
+    _MOD.ARTIFACTS["select"][1].model_validate(select_payload)
+    for entry in _all_explanations(select_payload):
+        if entry["model_id"] in targets:
+            assert entry["health"]["state"] == "operational", entry["model_id"]
+
+    rank_payload = run_cli_json(
+        capsys,
+        "rank",
+        "--plan",
+        "go",
+        "--snapshot",
+        str(rich),
+        "--format",
+        "json",
+        "--allow-global-region",
+        "--allow-free-training",
+    )
+    rows = _models_rows(select_payload, rank_payload["models"], rich_payload)
+    _MOD.ARTIFACTS["models"][1].model_validate(rows)
+    assert all(set(row["health"]) == _HEALTH_KEYS for row in rows)
+
+    matrix = [asdict(row) for row in _FREE_MOD.build_rows(rich, "go", at=_AT)]
+    _MOD.ARTIFACTS["free-matrix"][1].model_validate(matrix)
+    assert any(row["zdr_eligible"] is True for row in matrix)
+
+
+def test_empty_shapes_validate(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Zero-model and empty-tier payloads keep every key and still validate."""
+    empty = write_snapshot(tmp_path / "empty.json", [])
+    matrix = [asdict(row) for row in _FREE_MOD.build_rows(empty, "go", at=_AT)]
+    assert len(matrix) == 4
+    for row in matrix:
+        assert row["model_id"] is None
+        assert all(
+            row[key] is None
+            for key in ("zdr_eligible", "trains_on_data", "retention_days", "limited_regions")
+        )
+    _MOD.ARTIFACTS["free-matrix"][1].model_validate(matrix)
+
+    payload = _publish_select(capsys, _FIXTURE, "--require-zdr")
+    _MOD.ARTIFACTS["select"][1].model_validate(payload)
+    assert any(set(entry) == _ALWAYS_EXPLANATION_KEYS for entry in payload["explanations"].values())
