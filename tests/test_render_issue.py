@@ -622,6 +622,68 @@ def test_render_analysis_markdown_and_cli(tmp_path: Path) -> None:
             assert "Heavy Band" in svg_path.read_text(encoding="utf-8")
 
 
+def test_render_analysis_placeholders_a_null_free_pick(tmp_path: Path) -> None:
+    """A null free pick renders as `-` in the table and `["-"]` in the graph, never None."""
+    select_path = tmp_path / "select.json"
+    _write_json(select_path, _select_payload())
+    rank_path = tmp_path / "rank.json"
+    _write_json(rank_path, _rank_payload(_rank_models()))
+    free_matrix_file = tmp_path / "free_matrix.json"
+    _write_json(
+        free_matrix_file,
+        [
+            {
+                "label": "Default",
+                "flags": "",
+                "model_id": None,
+                "zdr_eligible": None,
+                "trains_on_data": None,
+                "retention_days": None,
+                "limited_regions": None,
+            },
+            {
+                "label": "Allow free training",
+                "flags": "--allow-free-training",
+                "model_id": "opencode-go/free-default",
+                "zdr_eligible": True,
+                "trains_on_data": False,
+                "retention_days": 0,
+                "limited_regions": False,
+            },
+        ],
+    )
+    analysis_out = tmp_path / "analysis.md"
+    issue_out = tmp_path / "issue.md"
+
+    res = subprocess.run(
+        [
+            sys.executable,
+            str(_SCRIPT_PATH),
+            "--select-json",
+            str(select_path),
+            "--rank-json",
+            str(rank_path),
+            "--free-matrix-json",
+            str(free_matrix_file),
+            "--analysis-output",
+            str(analysis_out),
+            "--output",
+            str(issue_out),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert res.returncode == 0
+    content = analysis_out.read_text(encoding="utf-8")
+    assert "opencode-go/free-default" in content
+    assert "flowchart LR" in content
+    assert "`-`" in content
+    assert '["-"]' in content
+    assert '["None"]' not in content
+    assert "`None`" not in content
+
+
 def test_render_analysis_uses_stored_quality(tmp_path: Path) -> None:
     rank_models = [
         {

@@ -40,15 +40,18 @@ from .common import (
 
 
 def _render_free_matrix_section(free_matrix: list[dict[str, Any]]) -> list[str]:
+    # A missing pick is a visible placeholder, identical in the table and the graph:
+    # never a word ("None") that reads like a model id.
+    model_ids = [row.get("model_id") or "-" for row in free_matrix]
     table_rows = [
         [
             row.get("label", "Default"),
             f"`{row.get('flags', '')}`",
-            f"`{row.get('model_id', 'None')}`",
+            f"`{model_ids[i]}`",
         ]
-        for row in free_matrix
+        for i, row in enumerate(free_matrix)
     ]
-    mids = [_short_model_id(r.get("model_id") or "None") for r in free_matrix]
+    mids = [_short_model_id(model_id) for model_id in model_ids]
     nodes = [(f"S{i}", r.get("label") or f"Setting {i + 1}") for i, r in enumerate(free_matrix)]
     edges = [(f"S{i}", sanitize_mermaid_id(mid, "M_"), mid) for i, mid in enumerate(mids)]
     return [
