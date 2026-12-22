@@ -97,7 +97,8 @@ proven-ZDR ones, and bare truthiness would accept any non-empty string a future 
 
 The two forms below read the same tiers and fallbacks. The agent name `build` is only an example:
 any tier or agent name works. The named plugin is third-party, and this repository never installs
-it or changes your config; pin the version you install yourself.
+it or changes your config; pin the version you install yourself. The plugin-options shape is what
+the plugin's README documented at the time of writing - check its options after upgrading.
 
 The legacy v1 form uses the singular `agent` map:
 
@@ -110,6 +111,7 @@ The OpenCode v2 plugin-options form uses the plural `agents` map inside the plug
 
 <!-- recipe: v2-plugin-options -->
 ```bash
+# Pin opencode-runtime-fallback to the version whose options you reviewed.
 jq '{plugins: [{package: "opencode-runtime-fallback", options: {agents: {build: {fallback_models: (.plans.go.fallbacks.heavy // [])}}}}]}' select.json
 ```
 
