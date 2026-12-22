@@ -1,0 +1,43 @@
+{
+  "contract": "1.0.0",
+  "flavor": "core",
+  "milestone": "v0.2",
+  "phases": [
+    {
+      "number": "1",
+      "name": "Baseline — Live Contracts & Repo Relocation",
+      "status": "complete"
+    },
+    {
+      "number": "2",
+      "name": "Capabilities End-to-End",
+      "status": "complete"
+    },
+    {
+      "number": "3",
+      "name": "Status / Health End-to-End",
+      "status": "complete"
+    },
+    {
+      "number": "4",
+      "name": "Token Profiles & requests_per_week",
+      "status": "pending"
+    },
+    {
+      "number": "5",
+      "name": "Free-Matrix ZDR Fields & Consumer Recipes",
+      "status": "complete"
+    },
+    {
+      "number": "6",
+      "name": "Frozen v1 Schemas",
+      "status": "complete"
+    }
+  ],
+  "next": {
+    "command": "/gsd-progress",
+    "label": "Show progress",
+    "reason": "Unsure of state — showing progress"
+  },
+  "updated_at": "2026-12-22T17:22:13.173Z"
+}

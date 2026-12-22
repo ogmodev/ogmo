@@ -92,6 +92,11 @@ Example single-plan payload:
     "allow_free_training": false,
     "max_retention_days": null,
     "require_zdr": false,
+    "require_vision": false,
+    "require_tools": false,
+    "require_reasoning": false,
+    "exclude_outage": false,
+    "exclude_degraded": false,
     "min_context": 0,
     "min_output": 0,
     "max_output_cost": null,
@@ -115,6 +120,9 @@ Example single-plan payload:
 | `benchmark_source` | `aa_live`, `aa_cache`, `aa_stale` or `none` |
 | `benchmark_error` | The AA failure reason, when present |
 | `benchmark_stats` | Request count, cache age, cooldown and remaining quota telemetry |
+| `status_source` | Health provenance: `live` (status feed fetched), `unavailable` (fetch or parse failed) or `unknown` (a payload captured before health existed) |
+| `status_fetched_at` | When the status feed was fetched, or `null` |
+| `status_stale` | The upstream stale flag from the status feed, or `null` when not published |
 
 A stale fallback sets `benchmark_source: "aa_stale"` and prints a warning to stderr. A run with
 no AA data at all still produces this block with `benchmark_source: "none"`, but paid ranking
@@ -131,6 +139,8 @@ resolved, so a consumer can compare runs without knowing the CLI defaults.
 | `profile`, `price_basis` | Effective ranking modes |
 | `allow_global_region`, `allow_paid_training`, `allow_free_training` | Privacy opt-ins |
 | `max_retention_days`, `require_zdr` | Retention filters |
+| `require_vision`, `require_tools`, `require_reasoning` | Capability gates; a model with `false`, `null` or missing capability is excluded when set |
+| `exclude_outage`, `exclude_degraded` | Health gates; unknown or missing health passes, only known outage states (`outage`, `major_outage`, `partial_outage`, plus `degraded` for `exclude_degraded`, matched case-insensitively) are excluded |
 | `min_context`, `min_output`, `max_output_cost`, `max_burn` | User limits |
 | `skip` | Sorted skipped model IDs |
 | `prefer` | Tier-to-model pins |
@@ -153,9 +163,32 @@ plan. Keyed by tier. Each entry includes:
 | `bpe` | Bidirectional Pareto Efficiency; `1.000` for frontier models |
 | `is_pareto` | Whether the model is on the frontier |
 | `context` | Context window |
+| `max_output` | Output token limit, aliased from `limit.output` (`null` when unpublished/`0`); a formatter alias, never a stored field |
+| `vision`, `tool_calling`, `reasoning`, `structured_output` | Capability tri-state: `true`, `false` or `null` (`null` = not published upstream) |
+| `health` | Health object with the seven keys below; unknown when the model is not monitored |
 | `requests_per_5h`, `requests_per_month` | Console request estimates, when available |
 | `privacy` | Privacy record, when available |
 | `price_multiplier`, `next_price_change` | Effective multiplier and upcoming change, when present |
+
+#### Health object
+
+`explanations.<tier>.health` is always an explicit seven-key object for every tier, including an
+empty tier:
+
+| Field | Meaning |
+| --- | --- |
+| `state` | Upstream status normalized to lowercase (`operational`, `degraded`, `outage`, ...); `"unknown"` when the model is not monitored |
+| `degraded_windows_7d` | Windows in the last 7 days where the model was degraded, or `null` when never observed |
+| `outage_windows_7d` | Windows in the last 7 days where the model was in outage, or `null` when never observed |
+| `observed_ttft_s` | Observed time to first token in seconds, or `null` |
+| `observed_tps` | Observed output tokens per second, or `null`; this is status-feed data and never feeds AA `speed_tps` |
+| `fetched_at` | When the status feed was fetched, falling back to the snapshot's `status_fetched_at` |
+| `scope` | `model` when resolved from the `go` breakdown, `unknown` otherwise |
+
+Health is orthogonal metadata: it never changes BPE, Pareto position or `speed_tps`. A status
+failure leaves every model `"unknown"` and never fails the command.
+The published `schema_version` stays `1`, and the snapshot schema stays v4: health is additive
+metadata with defaults.
 
 #### Privacy record
 
@@ -193,8 +226,8 @@ benchmarks for a paid tier.
 Without `--plan`, one table covers every plan: `Plan`, `Tier`, `Model ID`, `Model Name`,
 `Allowance`, `Output Cost`, `Context`. With `--plan`, the table keeps the single-plan columns
 `Tier`, `Model ID`, `Model Name`, `Allowance (<plan>)`, `Output Cost`, `Context`. With
-`--explain`, adds `IQ`, `BPE`, `Burn %`, `Turn Cost`, and `Price x` when any selected model has
-a multiplier.
+`--explain`, adds `IQ`, `BPE`, `Burn %`, `Turn Cost`, `Vision`, `Tools`, `Reasoning`, `Health`,
+and `Price x` when any selected model has a multiplier.
 
 ### `compact`
 
@@ -290,7 +323,7 @@ The serialized `SnapshotDiff` object:
 | `added`, `removed` | Model IDs |
 | `status_changes` | Per-model old and new status |
 | `pricing_changes` | Per-model changed pricing and allowance fields |
-| `capability_changes` | Per-model changed context and benchmark fields |
+| `capability_changes` | Per-model changed context, output limit, benchmark and capability fields (`vision`, `tool_calling`, `reasoning`, `structured_output`) |
 | `privacy_changes` | Per-model changed privacy fields |
 | `tier_changes` | Old and new pick per tier |
 | `changes` | A compact per-model list combining the changes |
@@ -310,18 +343,18 @@ They appear at the top level of `select` and `rank` JSON, in both snapshots in `
 
 ## Published artifacts
 
-| Artifact | Contents |
-| --- | --- |
-| `select.json` | All-plan, all-profile consumer payload from `select --format json --explain --top-n 3 --all-profiles` |
-| `rank.json` | Every available model ranked by Pareto metrics |
-| `models.json` | Status and AA-ranking flag of every catalogue model |
-| `plans/go.json`, `plans/go-plus.json`, `plans/go-teams.json` | Per-plan aliases derived from `select.json`, with top-3 choices per tier |
-| `snapshot.json` | Normalized ingest snapshot |
-| `free-matrix.json` | Free pick under each privacy and region flag combination |
-| `table.txt` | Human-readable pick table |
-| `full-output.txt` | Full stdout and stderr from the run |
-| `fetch-log.txt` | Ingest warnings and provenance messages |
-| `charts/pareto-frontier.svg`, `charts/catalog-ranking.svg`, `charts/multi-plan-comparison.svg` | SVG charts |
+| Artifact | Contents | v1 schema |
+| --- | --- | --- |
+| `select.json` | All-plan, all-profile consumer payload from `select --format json --explain --top-n 3 --all-profiles` | [select.v1.schema.json](../schemas/v1/select.v1.schema.json) |
+| `rank.json` | Every available model ranked by Pareto metrics | - |
+| `models.json` | Every catalogue model with `model_id`, `name`, `status`, `tiers`, `aa_ranking`, `rank`, `reason`, the capability keys `vision`, `tool_calling`, `reasoning`, `structured_output`, `max_output`, and the seven-key `health` object | [models.v1.schema.json](../schemas/v1/models.v1.schema.json) |
+| `plans/go.json`, `plans/go-plus.json`, `plans/go-teams.json` | Per-plan aliases derived from `select.json`, with top-3 choices per tier | - |
+| `snapshot.json` | Normalized ingest snapshot | - |
+| `free-matrix.json` | Free pick under each privacy and region flag combination, with `zdr_eligible`, `trains_on_data`, `retention_days` and `limited_regions` per row (null when unknown or when nothing was picked), and a null `model_id` when a combination failed or had no free pick | [free-matrix.v1.schema.json](../schemas/v1/free-matrix.v1.schema.json) |
+| `table.txt` | Human-readable pick table | - |
+| `full-output.txt` | Full stdout and stderr from the run | - |
+| `fetch-log.txt` | Ingest warnings and provenance messages | - |
+| `charts/pareto-frontier.svg`, `charts/catalog-ranking.svg`, `charts/multi-plan-comparison.svg` | SVG charts | - |
 
 The site's home page (`_home.md`) shows the latest picks and run settings. The other generated
 human pages are `analysis.md` (Pareto analysis and catalogue) and `data.md` (all data and models).
@@ -339,6 +372,14 @@ ID, every plan value uses the same schema, and consumers should ignore unknown p
 Adding a plan is non-breaking. Removing or renaming a plan needs a deprecation period because
 a consumer may have hard-coded it. `plans/*.json` remains a compatibility alias; the collection
 is the source of truth.
+
+The four ZDR keys on each `free-matrix.json` row are additive. `model_id` changes from the legacy
+sentinel strings (`"Error"`, `"None"`) to `null` on failure or an empty pick: an observable value
+change, but not a key removal or rename, so no deprecation period applies. The array envelope is
+unchanged.
+
+The v1 schemas are frozen at their published `$id`: a breaking change publishes v2 at a new `$id`,
+never an in-place edit of v1.
 
 ## See also
 

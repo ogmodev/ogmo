@@ -240,6 +240,37 @@ def _build_parent_parsers() -> tuple[
         action="store_true",
         help="Only allow zero-data-retention models (unknown fails)",
     )
+    filt.add_argument(
+        "--require-vision",
+        action="store_true",
+        help="Only allow models proven to accept image input (unknown fails)",
+    )
+    filt.add_argument(
+        "--require-tools",
+        action="store_true",
+        help="Only allow models proven to support tool calling (unknown fails)",
+    )
+    filt.add_argument(
+        "--require-reasoning",
+        action="store_true",
+        help="Only allow models proven to support reasoning (unknown fails)",
+    )
+    filt.add_argument(
+        "--exclude-outage",
+        action="store_true",
+        help=(
+            "Exclude models in a known outage state "
+            "(outage, major_outage, partial_outage; case-insensitive; unknown health passes)"
+        ),
+    )
+    filt.add_argument(
+        "--exclude-degraded",
+        action="store_true",
+        help=(
+            "Exclude models in a known degraded or outage state "
+            "(outage, major_outage, partial_outage; case-insensitive; unknown health passes)"
+        ),
+    )
 
     return plan, select_plan, aa, ranking, price, filt
 

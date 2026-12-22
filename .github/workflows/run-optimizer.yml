@@ -351,23 +351,19 @@ jobs:
             fi
           } > out/full_output.txt
 
-          free_matrix='[]'
-          while IFS='|' read -r label flags; do
-            read -r -a flag_args <<< "$flags"
-            model_id="Error"
-            if selection="$(uv run opencode-go-model-optimizer select --plan "$OPTIMIZER_PLAN" \
-              "${snapshot_args[@]}" --format json "${flag_args[@]}" 2>/dev/null)"; then
-              model_id="$(jq -r '.tiers.free // "None"' <<< "$selection")" || model_id="Error"
+          if [[ "$optimizer_status" -eq 0 ]]; then
+            if ! uv run python scripts/build_free_matrix.py \
+              --snapshot out/snapshot.json \
+              --plan "$OPTIMIZER_PLAN" \
+              --output out/free-matrix.json; then
+              echo "::error::build_free_matrix.py failed."
+              optimizer_status=1
+            elif ! jq -e -f scripts/free_matrix_contract.jq out/free-matrix.json > /dev/null; then
+              echo "::error::free-matrix.json violates the published contract (scripts/free_matrix_contract.jq)"
+              jq . out/free-matrix.json >&2 || true
+              optimizer_status=1
             fi
-            free_matrix="$(jq --arg label "$label" --arg flags "$flags" --arg model_id "$model_id" \
-              '. + [{label: $label, flags: $flags, model_id: $model_id}]' <<< "$free_matrix")"
-          done <<'EOF'
-          Default (no training, region locked)|
-          Allow free training|--allow-free-training
-          Allow global region|--allow-global-region
-          Allow both (CI setting)|--allow-global-region --allow-free-training
-          EOF
-          jq . <<< "$free_matrix" > out/free-matrix.json
+          fi
 
           if [[ "$optimizer_status" -eq 0 ]]; then
             cp -a docs/. out/site/
@@ -413,12 +409,24 @@ jobs:
           fi
           echo "optimizer_status=$optimizer_status" >> "$GITHUB_OUTPUT"
 
+      # A schema failure is a real failure (exit 1), never the AA-transient exit 4:
+      # the committed v1 schemas must match the models and every published payload
+      # must validate before anything is uploaded.
+      - name: Validate published artifacts against v1 schemas
+        id: schema
+        if: steps.optimizer.outputs.optimizer_status == '0'
+        env:
+          UV_NO_SYNC: "1"
+        run: |
+          uv run python scripts/published_schemas.py --check
+          uv run python scripts/published_schemas.py --validate-dir out/site
+
       # The site is published by publish-pages.yml from this artifact; splitting
       # the build upload from the deploy keeps the same-job upload→deploy race
       # (deploy-pages querying the artifact API ~300 ms after upload finalized,
       # run 45897155638) out of this workflow entirely.
       - name: Upload Docsify site artifact
-        if: always() && steps.optimizer.outputs.optimizer_status == '0' && hashFiles('out/site/_home.md') != ''
+        if: always() && steps.optimizer.outputs.optimizer_status == '0' && steps.schema.outcome == 'success' && hashFiles('out/site/_home.md') != ''
         uses: actions/upload-artifact@v7
         with:
           name: docs-site

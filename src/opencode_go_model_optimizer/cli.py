@@ -20,7 +20,13 @@ from opencode_go_model_optimizer.cli_parser import (
     TIERS as _TIERS,
 )
 from opencode_go_model_optimizer.cli_parser import _split_prefer_item, parse_args
-from opencode_go_model_optimizer.engine.criteria import SelectionCriteria, passes_privacy
+from opencode_go_model_optimizer.engine.criteria import (
+    SelectionCriteria,
+    active_health_gates,
+    capability_reasons,
+    health_reasons,
+    passes_privacy,
+)
 from opencode_go_model_optimizer.engine.diff import diff_snapshots
 from opencode_go_model_optimizer.engine.pareto import PROFILE_SPECS
 from opencode_go_model_optimizer.engine.tiers import (
@@ -60,6 +66,7 @@ from opencode_go_model_optimizer.ingest.models import (
     is_model_available,
 )
 from opencode_go_model_optimizer.ingest.snapshot import (
+    attach_health,
     fetch_and_build_snapshot,
     load_cached_snapshot,
     load_snapshot,
@@ -278,6 +285,11 @@ def _criteria_from_args(args: argparse.Namespace) -> SelectionCriteria:
         allow_free_training=args.allow_free_training,
         max_retention_days=args.max_retention_days,
         require_zdr=args.require_zdr,
+        require_vision=args.require_vision,
+        require_tools=args.require_tools,
+        require_reasoning=args.require_reasoning,
+        exclude_outage=args.exclude_outage,
+        exclude_degraded=args.exclude_degraded,
         min_context=args.min_context,
         min_output=args.min_output,
         max_output_cost=args.max_output_cost,
@@ -303,10 +315,23 @@ def _preferred_issues(
     privacy_excluded = {
         ref for m in models if not passes_privacy(m, criteria) for ref in (m.id, m.full_id)
     }
+    capability_excluded = {
+        ref for m in models if capability_reasons(m, criteria) for ref in (m.id, m.full_id)
+    }
+    health_excluded = {
+        ref for m in models if health_reasons(m, criteria) for ref in (m.id, m.full_id)
+    }
     issues: list[tuple[str, str, str]] = []
     for tier, model_id in criteria.preferred_tiers.items():
         if model_id not in candidate_ids:
-            reason = "excluded by privacy filters" if model_id in privacy_excluded else "not found"
+            if model_id in privacy_excluded:
+                reason = "excluded by privacy filters"
+            elif model_id in capability_excluded:
+                reason = "excluded by capability filters"
+            elif model_id in health_excluded:
+                reason = "excluded by health filters"
+            else:
+                reason = "not found"
             issues.append((tier, model_id, reason))
     return issues
 
@@ -319,6 +344,23 @@ def _warn_unmatched_preferred(
     """Emit stderr warnings for --prefer overrides that did not match an eligible model."""
     for tier, model_id, reason in _preferred_issues(models, selection, criteria):
         _warn(f"preferred model '{model_id}' for tier '{tier}' {reason}; ignoring")
+
+
+def _warn_stale_or_nonlive_health(metadata: SnapshotMetadata, criteria: SelectionCriteria) -> None:
+    """Warn on stderr when active health gates run against stale or non-live status data."""
+    gates = active_health_gates(criteria)
+    if not gates:
+        return
+    reasons: list[str] = []
+    if metadata.status_source != "live":
+        reasons.append(f"status_source={metadata.status_source}")
+    if metadata.status_stale is True:
+        reasons.append("status_stale=true")
+    if reasons:
+        _warn(
+            f"active health gate(s) ({', '.join(gates)}) running against "
+            f"non-live or stale status data ({', '.join(reasons)})"
+        )
 
 
 def _enrich_benchmark_error(
@@ -337,6 +379,9 @@ def _snapshot_block(loaded: LoadedSnapshot) -> tuple[dict[str, Any], dict[str, A
     snapshot_info: dict[str, Any] = {
         "source": loaded.source,
         "benchmark_source": snap.metadata.benchmark_source,
+        "status_source": snap.metadata.status_source,
+        "status_fetched_at": snap.metadata.status_fetched_at,
+        "status_stale": snap.metadata.status_stale,
     }
     if snap.metadata.benchmark_error:
         snapshot_info["benchmark_error"] = snap.metadata.benchmark_error
@@ -368,7 +413,16 @@ def _plan_payload(
         sel.primary,
         plan=plan,
         provenance=stamps,
-        explanations=explain_tiers(sel.primary, sel.models, criteria) if explain else None,
+        explanations=(
+            explain_tiers(
+                sel.primary,
+                sel.models,
+                criteria,
+                health_fetched_at=snapshot_info.get("status_fetched_at"),
+            )
+            if explain
+            else None
+        ),
         excluded=sel.excluded if explain else None,
         fallbacks=sel.candidates if resolved_fallbacks else None,
         names=names,
@@ -543,8 +597,9 @@ def _prepare_selection_context(
     loaded = _loaded_snapshot(args, plan=args.plan, path=args.snapshot)
     snap = loaded.snapshot
     plan = effective_plan(snap.plan, args.plan, snap.models)
-    models = plan_models(snap.models, plan)
+    models = attach_health(plan_models(snap.models, plan), snap.metadata)
     criteria = replace(_criteria_from_args(args), plan=plan)
+    _warn_stale_or_nonlive_health(snap.metadata, criteria)
     return loaded, models, plan, criteria
 
 
@@ -555,6 +610,7 @@ def _prepare_selections(
     loaded = _loaded_snapshot(args, plan=args.plan or DEFAULT_PLAN, path=args.snapshot)
     snap = loaded.snapshot
     base_criteria = _criteria_from_args(args)
+    _warn_stale_or_nonlive_health(snap.metadata, base_criteria)
     profiles = tuple(PROFILE_SPECS) if getattr(args, "all_profiles", False) else (args.profile,)
     requested_plans = PLANS if args.plan is None else (args.plan,)
     by_profile: dict[str, dict[str, PlanSelection]] = {}
@@ -563,7 +619,7 @@ def _prepare_selections(
         selections: dict[str, PlanSelection] = {}
         for requested_plan in requested_plans:
             plan = effective_plan(snap.plan, requested_plan, snap.models)
-            models = plan_models(snap.models, plan)
+            models = attach_health(plan_models(snap.models, plan), snap.metadata)
             criteria = replace(base_criteria, plan=plan, profile=profile)
             try:
                 selection = select_tiers(models, criteria)

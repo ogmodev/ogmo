@@ -19,6 +19,7 @@ from opencode_go_model_optimizer.formatters.markdown import (
     is_number,
     render_details_block,
     render_mermaid_flowchart,
+    render_run_settings_lines,
     sanitize_mermaid_id,
 )
 from opencode_go_model_optimizer.formatters.rank import format_rank_json, format_rank_table
@@ -40,6 +41,8 @@ from opencode_go_model_optimizer.formatters.select import (
 )
 from opencode_go_model_optimizer.formatters.table import _append_column, render_table
 from opencode_go_model_optimizer.ingest.models import (
+    ModelHealth,
+    NormalizedModel,
     PriceMultiplier,
     Privacy,
     RequestEstimate,
@@ -515,6 +518,132 @@ def test_explain_tiers_and_table():
     assert "4.2%" in tbl_explain
 
 
+def test_explain_tiers_capability_keys():
+    m = make_model(
+        "cap-1",
+        vision=True,
+        tool_calling=False,
+        reasoning=True,
+        structured_output=None,
+    )
+    expl = explain_tiers({"heavy": m.full_id, "light": ""}, [m])
+
+    for tier in ("heavy", "light"):
+        assert {"vision", "tool_calling", "reasoning", "structured_output"} <= set(expl[tier])
+    assert expl["heavy"]["vision"] is True
+    assert expl["heavy"]["tool_calling"] is False
+    assert expl["heavy"]["reasoning"] is True
+    assert expl["heavy"]["structured_output"] is None
+    assert expl["light"]["vision"] is None
+    assert expl["light"]["tool_calling"] is None
+    assert expl["light"]["reasoning"] is None
+    assert expl["light"]["structured_output"] is None
+
+
+def test_explain_tiers_structured_output_key():
+    selected = make_model("so-true", structured_output=True)
+    unknown = make_model("so-none")
+    expl = explain_tiers(
+        {"heavy": selected.full_id, "light": unknown.full_id, "free": ""},
+        [selected, unknown],
+    )
+
+    assert all("structured_output" in entry for entry in expl.values())
+    assert expl["heavy"]["structured_output"] is True
+    assert expl["light"]["structured_output"] is None
+    assert expl["free"]["structured_output"] is None
+
+
+def test_explain_tiers_max_output_alias():
+    m = make_model("mo-1", max_output=8192)
+    unpublished = make_model("mo-0", max_output=0)
+    expl = explain_tiers(
+        {"heavy": m.full_id, "balanced": unpublished.full_id, "light": ""}, [m, unpublished]
+    )
+
+    for tier in ("heavy", "balanced", "light"):
+        assert "max_output" in expl[tier]
+    assert expl["heavy"]["max_output"] == m.limit.output
+    assert expl["balanced"]["max_output"] is None
+    assert expl["light"]["max_output"] is None
+    # The alias has no stored twin on the model.
+    assert "max_output" not in NormalizedModel.model_fields
+
+
+def test_explain_tiers_all_tiers_have_keys():
+    m = make_model("all-keys", vision=True)
+    expl = explain_tiers({"heavy": m.full_id, "light": ""}, [m])
+
+    expected = {"vision", "tool_calling", "reasoning", "structured_output", "max_output"}
+    for tier in ("heavy", "light"):
+        assert expected <= set(expl[tier])
+
+
+def test_select_table_capability_columns():
+    unknown = make_model("cap-unknown")
+    unsupported = make_model("cap-no", vision=False)
+    table = format_select_table(
+        {"heavy": unknown.full_id, "light": unsupported.full_id},
+        [unknown, unsupported],
+        explain=True,
+    )
+
+    table_lines = [line for line in table.splitlines() if line.startswith("|")]
+    headers = [cell.strip() for cell in table_lines[0].strip("|").split("|")]
+    for name in ("Vision", "Tools", "Reasoning"):
+        assert name in headers
+    vision_col = headers.index("Vision")
+
+    by_id = {}
+    for line in table_lines[1:]:
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        by_id[cells[1]] = cells
+    assert by_id[unknown.full_id][vision_col] == "?"
+    assert by_id[unsupported.full_id][vision_col] == "no"
+
+
+def test_health_table_column():
+    """The explain table shows Health right after Reasoning, with unknown distinct from ok."""
+    absent = make_model("health-absent")
+    unknown = make_model("health-unknown")
+    unknown.health = ModelHealth(state="unknown")
+    operational = make_model("health-operational")
+    operational.health = ModelHealth(state="operational")
+    degraded = make_model("health-degraded")
+    degraded.health = ModelHealth(state="degraded")
+    outage = make_model("health-outage")
+    outage.health = ModelHealth(state="outage")
+    empty_state = make_model("health-empty")
+    empty_state.health = ModelHealth(state="")
+    models = [absent, unknown, operational, degraded, outage, empty_state]
+    tiers = {f"tier-{index}": m.full_id for index, m in enumerate(models)}
+
+    table = format_select_table(tiers, models, explain=True)
+    table_lines = [line for line in table.splitlines() if line.startswith("|")]
+    headers = [cell.strip() for cell in table_lines[0].strip("|").split("|")]
+    assert headers.count("Health") == 1
+    health_col = headers.index("Health")
+    assert health_col == headers.index("Reasoning") + 1
+
+    cells_by_id = {}
+    for line in table_lines[1:]:
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        cells_by_id[cells[1]] = cells
+    assert cells_by_id[absent.full_id][health_col] == "?"
+    assert cells_by_id[unknown.full_id][health_col] == "?"
+    assert cells_by_id[operational.full_id][health_col] == "ok"
+    assert cells_by_id[degraded.full_id][health_col] == "deg"
+    assert cells_by_id[outage.full_id][health_col] == "out"
+    assert cells_by_id[empty_state.full_id][health_col] == "?"  # never a blank cell
+    assert cells_by_id[unknown.full_id][health_col] != cells_by_id[operational.full_id][health_col]
+
+    all_plans = format_select_all_table({"go": (tiers, models)}, explain=True)
+    all_lines = [line for line in all_plans.splitlines() if line.startswith("|")]
+    all_headers = [cell.strip() for cell in all_lines[0].strip("|").split("|")]
+    assert all_headers.count("Health") == 1
+    assert all_headers.index("Health") == all_headers.index("Reasoning") + 1
+
+
 def _sample_diff() -> SnapshotDiff:
     return SnapshotDiff(
         generated_at="2026-02-01T00:00:05Z",
@@ -688,11 +817,12 @@ def test_format_select_table_explain_multiplier_and_missing_padding():
     table = format_select_table(tiers, [m1, m2], plan="go", explain=True, criteria=criteria)
 
     data_rows = [line for line in table.splitlines() if line.startswith("| ")]
-    # Header + 4 tier rows, every row has 11 pipe-separated columns (12 pipes)
+    # Header + 4 tier rows, every row has 15 pipe-separated columns (16 pipes)
     assert len(data_rows) == 5
     for line in data_rows:
-        assert line.count("|") == 12
-    assert "Price x" in data_rows[0]
+        assert line.count("|") == 16
+    for header in ("Vision", "Tools", "Reasoning", "Health", "Price x"):
+        assert header in data_rows[0]
     assert "x1 (-> x2 @ 2026-12-01T00:00:00Z)" in data_rows[1]
     assert "| light" in data_rows[3] and "opencode-go/missing" in data_rows[3]
     assert "| free" in data_rows[4] and "| None " in data_rows[4]
@@ -816,3 +946,69 @@ def test_markdown_shared_helpers():
         format_multiplier(1.0, {"at": "2026-12-01T00:00+00:00", "multiplier": 2.0})
         == "x1 (-> x2 @ 2026-12-01T00:00+00:00)"
     )
+
+
+def test_render_run_settings_lines_shows_capability_gates():
+    settings = {
+        "profile": "general",
+        "price_basis": "blended",
+        "top_n": 1,
+        "allow_global_region": False,
+        "allow_paid_training": False,
+        "allow_free_training": False,
+        "max_retention_days": None,
+        "require_zdr": True,
+        "require_vision": True,
+        "require_tools": True,
+        "require_reasoning": True,
+        "min_context": 0,
+        "min_output": 0,
+        "max_output_cost": None,
+        "max_burn": None,
+        "skip": [],
+        "prefer": {},
+    }
+
+    (filters,) = [line for line in render_run_settings_lines(settings) if "**Filters**" in line]
+    for label in ("ZDR required `True`", "vision required `True`", "tools required `True`"):
+        assert label in filters
+    assert "reasoning required `True`" in filters
+
+    # Older select.json payloads predate the capability keys: they render as disabled.
+    legacy = {key: value for key, value in settings.items() if not key.startswith("require_")}
+    legacy["require_zdr"] = False
+    (filters,) = [line for line in render_run_settings_lines(legacy) if "**Filters**" in line]
+    assert "vision required `False`" in filters
+    assert "tools required `False`" in filters
+    assert "reasoning required `False`" in filters
+
+
+def test_render_run_settings_lines_shows_health_filters():
+    settings = {
+        "profile": "general",
+        "price_basis": "blended",
+        "top_n": 1,
+        "allow_global_region": False,
+        "allow_paid_training": False,
+        "allow_free_training": False,
+        "max_retention_days": None,
+        "require_zdr": False,
+        "min_context": 0,
+        "min_output": 0,
+        "max_output_cost": None,
+        "max_burn": None,
+        "skip": [],
+        "prefer": {},
+        "exclude_outage": True,
+        "exclude_degraded": True,
+    }
+
+    (filters,) = [line for line in render_run_settings_lines(settings) if "**Filters**" in line]
+    assert "outage excluded `True`" in filters
+    assert "degraded excluded `True`" in filters
+
+    # Older select.json payloads predate the health keys: they render as not excluded.
+    legacy = {key: value for key, value in settings.items() if not key.startswith("exclude_")}
+    (filters,) = [line for line in render_run_settings_lines(legacy) if "**Filters**" in line]
+    assert "outage excluded `False`" in filters
+    assert "degraded excluded `False`" in filters

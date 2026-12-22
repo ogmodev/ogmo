@@ -1,0 +1,92 @@
+{
+  "$defs": {
+    "FreeMatrixRow": {
+      "additionalProperties": true,
+      "description": "One published free-matrix row; every key is always present (null when unknown).",
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "flags": {
+          "title": "Flags",
+          "type": "string"
+        },
+        "model_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Model Id"
+        },
+        "zdr_eligible": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Zdr Eligible"
+        },
+        "trains_on_data": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Trains On Data"
+        },
+        "retention_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Retention Days"
+        },
+        "limited_regions": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Limited Regions"
+        }
+      },
+      "required": [
+        "label",
+        "flags",
+        "model_id",
+        "zdr_eligible",
+        "trains_on_data",
+        "retention_days",
+        "limited_regions"
+      ],
+      "title": "FreeMatrixRow",
+      "type": "object"
+    }
+  },
+  "$id": "https://ogmo.dev/ogmo/schemas/v1/free-matrix.v1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The bare-array free-matrix.json contract.",
+  "items": {
+    "$ref": "#/$defs/FreeMatrixRow"
+  },
+  "title": "FreeMatrixPayload",
+  "type": "array"
+}

@@ -17,6 +17,13 @@ curl -s https://ogmo.dev/ogmo/select.json \
   | jq '.plans | with_entries(.value = {tiers: .value.tiers, fallbacks: .value.fallbacks})'
 ```
 
+`select.json`, `models.json` and `free-matrix.json` have v1 JSON Schemas:
+<https://ogmo.dev/ogmo/schemas/v1/select.v1.schema.json>,
+<https://ogmo.dev/ogmo/schemas/v1/models.v1.schema.json> and
+<https://ogmo.dev/ogmo/schemas/v1/free-matrix.v1.schema.json>. Each root is open - additive keys never
+fail - and the object roots and every array row carry `required` entries that catch a removed
+contract key.
+
 The shape is one versioned envelope with a map of plans:
 
 ```json
@@ -48,7 +55,11 @@ two runs.
 ## Use fallbacks
 
 The CI publisher runs `select --format json --explain --top-n 3`, so each paid tier normally has an
-ordered fallback chain:
+ordered fallback chain. The examples below read a local `select.json`, so download it once:
+
+```bash
+curl -s -O https://ogmo.dev/ogmo/select.json
+```
 
 ```bash
 jq -r '.plans["go-plus"].fallbacks.heavy[]?' select.json
@@ -57,6 +68,64 @@ jq -r '.plans["go-plus"].fallbacks.heavy[]?' select.json
 Try the primary pick first. Move to the next candidate when the primary is unavailable in your
 client, or when you want to spread work across providers. A tier can share its primary model with
 another tier; the fallback chain is still ordered by the same ranking rules.
+
+<!-- recipe: fallback-chain -->
+```bash
+jq -c '.plans.go.fallbacks.heavy // []' select.json
+```
+
+The chain is primary-first: element `[0]` equals the tier's own value, followed by its fallbacks in
+published order.
+
+## Filter free picks by ZDR eligibility
+
+`free-matrix.json` is a bare array with one row per privacy and region flag combination. Download
+it first:
+
+```bash
+curl -s -O https://ogmo.dev/ogmo/free-matrix.json
+```
+
+Its v1 schema is <https://ogmo.dev/ogmo/schemas/v1/free-matrix.v1.schema.json>.
+
+`zdr_eligible` is tri-state: `true` means the picked model is zero-data-retention, `false` means it
+is not, and `null` means the upstream did not publish it - or that the row has no picked model
+(`model_id` is null, because the combination failed or had no free pick), in which case there is
+nothing to judge. Treat `null` as unknown, never as eligible.
+
+<!-- recipe: zdr-only -->
+```bash
+jq -r '.[] | select(.zdr_eligible == true) | .model_id' free-matrix.json
+```
+
+Keep the comparison at `== true`. `//` treats both `false` and `null` as absent, so
+`select(.zdr_eligible // true)` would include every row - `false` and `null` alike - not just the
+proven-ZDR ones, and bare truthiness would accept any non-empty string a future bug might write.
+
+## Turn picks into OpenCode config
+
+The two forms below read the same tiers and fallbacks. The agent name `build` is only an example:
+any tier or agent name works. The named plugin is third-party, and this repository never installs
+it or changes your config; pin the version you install yourself. The plugin-options shape is what
+the plugin's README documented at the time of writing - check its options after upgrading.
+
+The legacy v1 form uses the singular `agent` map:
+
+<!-- recipe: v1-agent-config -->
+```bash
+jq '{agent: {build: {model: .plans.go.tiers.heavy, fallback_models: (.plans.go.fallbacks.heavy // [])}}}' select.json
+```
+
+The OpenCode v2 plugin-options form uses the plural `agents` map inside the plugin options:
+
+<!-- recipe: v2-plugin-options -->
+```bash
+# Pin opencode-runtime-fallback to the version whose options you reviewed.
+jq '{plugins: [{package: "opencode-runtime-fallback", options: {agents: {build: {fallback_models: (.plans.go.fallbacks.heavy // [])}}}}]}' select.json
+```
+
+`// []` is used only where the left side is an array. Never apply it to a tri-state boolean such
+as `zdr_eligible`.
 
 ## Handle stale intelligence
 

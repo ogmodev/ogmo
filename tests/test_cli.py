@@ -25,7 +25,9 @@ from opencode_go_model_optimizer.cli import (
 from opencode_go_model_optimizer.cli_parser import _parse_weights
 from opencode_go_model_optimizer.ingest.catalogue import parse_catalogue_http
 from opencode_go_model_optimizer.ingest.models import (
+    ModelHealth,
     Snapshot,
+    SnapshotMetadata,
     effective_plan,
 )
 from opencode_go_model_optimizer.ingest.snapshot import (
@@ -352,6 +354,245 @@ def test_select_json_includes_settings(snap_path, capsys):
     assert settings["max_retention_days"] == 30
     assert settings["require_zdr"] is True
     assert settings["min_context"] == 1000
+
+
+def test_require_vision_excludes_unproven(tmp_path, capsys):
+    unproven = make_model("unproven", aa_iq=95.0, output=1.0, monthly_allowance=50.0)
+    proven = make_model("proven", aa_iq=60.0, output=1.0, monthly_allowance=50.0, vision=True)
+    path = write_snapshot(tmp_path / "vision.json", [unproven, proven])
+
+    data = run_cli_json(
+        capsys,
+        "select",
+        "--plan",
+        "go",
+        "--snapshot",
+        str(path),
+        "--format",
+        "json",
+        "--explain",
+        "--require-vision",
+    )
+    reasons = {item["model_id"]: item["reasons"] for item in data["excluded"]}
+    assert reasons[unproven.full_id] == ["vision capability not proven (--require-vision)"]
+    assert unproven.full_id not in data["tiers"].values()
+    assert data["settings"]["require_vision"] is True
+
+    baseline = run_cli_json(
+        capsys, "select", "--plan", "go", "--snapshot", str(path), "--format", "json"
+    )
+    assert baseline["tiers"]["heavy"] == unproven.full_id
+    assert baseline["settings"]["require_vision"] is False
+
+
+def test_require_tools_and_reasoning_flags_echo_and_exclude(tmp_path, capsys):
+    unproven = make_model("unproven", aa_iq=80.0, output=1.0, monthly_allowance=50.0)
+    capable = make_model(
+        "capable",
+        aa_iq=70.0,
+        output=1.0,
+        monthly_allowance=50.0,
+        tool_calling=True,
+        reasoning=True,
+    )
+    path = write_snapshot(tmp_path / "gates.json", [unproven, capable])
+
+    data = run_cli_json(
+        capsys,
+        "select",
+        "--plan",
+        "go",
+        "--snapshot",
+        str(path),
+        "--format",
+        "json",
+        "--explain",
+        "--require-tools",
+        "--require-reasoning",
+    )
+    assert data["settings"]["require_tools"] is True
+    assert data["settings"]["require_reasoning"] is True
+    reasons = {item["model_id"]: item["reasons"] for item in data["excluded"]}
+    assert reasons[unproven.full_id] == [
+        "tool_calling capability not proven (--require-tools)",
+        "reasoning capability not proven (--require-reasoning)",
+    ]
+    assert unproven.full_id not in data["tiers"].values()
+
+
+def test_exclude_health_outage_flag_end_to_end(tmp_path, capsys):
+    outage = make_model("outage-model", aa_iq=95.0, output=1.0, monthly_allowance=50.0)
+    steady = make_model("steady-model", aa_iq=60.0, output=2.0, monthly_allowance=50.0)
+    metadata = SnapshotMetadata(
+        health={
+            "outage-model": ModelHealth(state="outage"),
+            "steady-model": ModelHealth(state="operational"),
+        },
+        status_source="live",
+        status_fetched_at="2026-01-01T00:00:00Z",
+    )
+    path = write_snapshot(tmp_path / "health.json", [outage, steady], metadata=metadata)
+
+    baseline = run_cli_json(
+        capsys,
+        "select",
+        "--plan",
+        "go",
+        "--snapshot",
+        str(path),
+        "--explain",
+        "--format",
+        "json",
+    )
+    assert baseline["tiers"]["heavy"] == outage.full_id
+    assert baseline["settings"]["exclude_outage"] is False
+
+    gated = run_cli_json(
+        capsys,
+        "select",
+        "--plan",
+        "go",
+        "--snapshot",
+        str(path),
+        "--explain",
+        "--format",
+        "json",
+        "--exclude-outage",
+    )
+    assert gated["tiers"]["heavy"] == steady.full_id
+    reasons = {item["model_id"]: item["reasons"] for item in gated["excluded"]}
+    assert reasons[outage.full_id] == ["health state outage (--exclude-outage)"]
+    assert gated["settings"]["exclude_outage"] is True
+
+
+def test_health_prefer_cannot_bypass(tmp_path, capsys):
+    pinned = make_model("pinned-outage", aa_iq=95.0, output=1.0, monthly_allowance=50.0)
+    backup = make_model("backup", aa_iq=60.0, output=2.0, monthly_allowance=50.0)
+    metadata = SnapshotMetadata(health={"pinned-outage": ModelHealth(state="outage")})
+    path = write_snapshot(tmp_path / "prefer-health.json", [pinned, backup], metadata=metadata)
+
+    out, err = run_cli_capture(
+        capsys,
+        "select",
+        "--plan",
+        "go",
+        "--snapshot",
+        str(path),
+        "--format",
+        "json",
+        "--exclude-outage",
+        "--prefer",
+        f"heavy={pinned.id}",
+    )
+    assert "excluded by health filters" in err
+    assert "not found" not in err
+    tiers = json.loads(out)["tiers"]
+    assert tiers["heavy"] == backup.full_id
+    assert pinned.full_id not in tiers.values()
+
+
+def test_cli_exclude_health_gate_empty_pool_is_not_transient_aa(tmp_path, capsys):
+    # AA also failed transiently, but the health gate is what emptied the pool:
+    # the run must exit 1 with a named gate message, not exit 4 for AA.
+    snap_path = _snapshot_with_aa_error(
+        tmp_path, "Artificial Analysis returned HTTP 429", transient=True
+    )
+    snap = load_snapshot(snap_path)
+    snap.metadata.health = {m.id: ModelHealth(state="outage") for m in snap.models}
+    save_snapshot(snap, snap_path)
+
+    _, err = run_cli_capture(
+        capsys,
+        "select",
+        "--snapshot",
+        str(snap_path),
+        "--format",
+        "json",
+        "--exclude-outage",
+        expect=1,
+    )
+    assert "CapabilityGateError" in err
+    assert "--exclude-outage" in err
+    assert "Artificial Analysis" not in err
+    assert "BenchmarksUnavailableError" not in err
+
+
+def test_cli_status_unavailable_selection(snap_path, tmp_path, capsys):
+    snap = load_snapshot(snap_path)
+    snap.metadata.status_source = "unavailable"
+    snap.metadata.health = {}
+    snap.metadata.status_fetched_at = None
+    path = tmp_path / "status-unavailable.json"
+    save_snapshot(snap, path)
+
+    args = ["select", "--plan", "go", "--snapshot", str(path), "--format", "json"]
+    baseline_out, baseline_err = run_cli_capture(capsys, *args)
+    baseline = json.loads(baseline_out)
+    assert "non-live or stale" not in baseline_err
+
+    gated_out, gated_err = run_cli_capture(capsys, *args, "--exclude-outage", "--exclude-degraded")
+    gated = json.loads(gated_out)
+    assert gated["tiers"] == baseline["tiers"]
+    assert all(gated["tiers"].values())
+    assert "status_source=unavailable" in gated_err
+    assert "--exclude-outage" in gated_err
+    assert "--exclude-degraded" in gated_err
+
+
+def test_cli_health_gate_warns_only_when_stale_or_nonlive(snap_path, tmp_path, capsys):
+    snap = load_snapshot(snap_path)
+    snap.metadata.status_source = "live"
+    snap.metadata.status_stale = False
+    fresh_path = tmp_path / "status-fresh.json"
+    save_snapshot(snap, fresh_path)
+
+    _, fresh_err = run_cli_capture(
+        capsys, "select", "--plan", "go", "--snapshot", str(fresh_path), "--exclude-outage"
+    )
+    assert "non-live or stale" not in fresh_err
+
+    snap.metadata.status_stale = True
+    stale_path = tmp_path / "status-stale.json"
+    save_snapshot(snap, stale_path)
+
+    _, stale_no_gate_err = run_cli_capture(
+        capsys, "select", "--plan", "go", "--snapshot", str(stale_path)
+    )
+    assert "non-live or stale" not in stale_no_gate_err
+
+    _, stale_err = run_cli_capture(
+        capsys, "select", "--plan", "go", "--snapshot", str(stale_path), "--exclude-degraded"
+    )
+    assert "status_stale=true" in stale_err
+    assert "--exclude-degraded" in stale_err
+
+
+def test_cli_gate_leaving_unbenchmarked_model_is_not_transient_aa(tmp_path, capsys):
+    benchmarked = make_model("no-vision", aa_iq=80.0, output=1.0, monthly_allowance=50.0)
+    unbenchmarked = make_model("vision-no-aa", vision=True, output=1.0, monthly_allowance=50.0)
+    metadata = SnapshotMetadata(
+        benchmark_source="unavailable",
+        benchmark_error="Artificial Analysis returned HTTP 429",
+        benchmark_error_transient=True,
+    )
+    path = write_snapshot(
+        tmp_path / "mixed-gate.json", [benchmarked, unbenchmarked], metadata=metadata
+    )
+
+    _, err = run_cli_capture(
+        capsys,
+        "select",
+        "--plan",
+        "go",
+        "--snapshot",
+        str(path),
+        "--require-vision",
+        expect=1,
+    )
+    assert "CapabilityGateError" in err
+    assert "--require-vision" in err
+    assert "Artificial Analysis" not in err
+    assert "BenchmarksUnavailableError" not in err
 
 
 def test_cli_rank_filters(snap_path, capsys):
@@ -995,6 +1236,29 @@ def test_prefer_full_id_unknown_or_skipped_warns(snap_path, capsys):
     assert json.loads(out)["tiers"]["heavy"] != "opencode-go/alpha-flash"
 
 
+def test_prefer_capability_excluded_warns_named_reason(tmp_path, capsys):
+    pinned = make_model("no-vision", aa_iq=95.0, output=1.0, monthly_allowance=50.0)
+    capable = make_model("has-vision", aa_iq=60.0, output=1.0, monthly_allowance=50.0, vision=True)
+    path = write_snapshot(tmp_path / "prefer-gate.json", [pinned, capable])
+
+    out, err = run_cli_capture(
+        capsys,
+        "select",
+        "--plan",
+        "go",
+        "--snapshot",
+        str(path),
+        "--format",
+        "json",
+        "--require-vision",
+        "--prefer",
+        f"heavy={pinned.id}",
+    )
+    assert "excluded by capability filters" in err
+    assert "not found" not in err
+    assert json.loads(out)["tiers"]["heavy"] == capable.full_id
+
+
 def test_prefer_pin_excluded_by_cost_or_deprecated_warns(snap_path, capsys):
     out, err = run_cli_capture(
         capsys,
@@ -1287,6 +1551,29 @@ def test_cli_missing_aa_benchmarks_fail_with_reason(tmp_path, capsys):
         assert "BenchmarksUnavailableError" in err
         assert "no eligible models have benchmark data" in err
         assert "Artificial Analysis returned HTTP 429" in err
+
+
+def test_cli_capability_gate_empty_pool_is_not_transient_aa(tmp_path, capsys):
+    # AA also failed transiently, but the capability gate is what emptied the pool:
+    # the run must exit 1 with a named capability-gate message, not exit 4 for AA.
+    snap_path = _snapshot_with_aa_error(
+        tmp_path, "Artificial Analysis returned HTTP 429", transient=True
+    )
+
+    _, err = run_cli_capture(
+        capsys,
+        "select",
+        "--snapshot",
+        str(snap_path),
+        "--format",
+        "json",
+        "--require-vision",
+        expect=1,
+    )
+    assert "CapabilityGateError" in err
+    assert "--require-vision" in err
+    assert "Artificial Analysis" not in err
+    assert "BenchmarksUnavailableError" not in err
 
 
 def test_cli_select_uses_stale_aa_data_and_reports_error(snap_path, tmp_path, capsys):

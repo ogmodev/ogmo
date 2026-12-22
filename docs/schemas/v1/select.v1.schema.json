@@ -1,0 +1,996 @@
+{
+  "$defs": {
+    "ExcludedEntry": {
+      "additionalProperties": true,
+      "description": "One model dropped by the eligibility filters, with every reason attached.",
+      "properties": {
+        "model_id": {
+          "title": "Model Id",
+          "type": "string"
+        },
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        }
+      },
+      "required": [
+        "model_id",
+        "reasons"
+      ],
+      "title": "ExcludedEntry",
+      "type": "object"
+    },
+    "Explanation": {
+      "additionalProperties": true,
+      "description": "One tier's selection rationale.\n\nOnly the intersection of the populated and empty-tier branches is required;\nevery other key is emitted conditionally and stays optional.",
+      "properties": {
+        "model_id": {
+          "title": "Model Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "max_output": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Max Output"
+        },
+        "vision": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Vision"
+        },
+        "tool_calling": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Tool Calling"
+        },
+        "reasoning": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reasoning"
+        },
+        "structured_output": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Structured Output"
+        },
+        "health": {
+          "$ref": "#/$defs/Health"
+        },
+        "monthly_allowance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "const": "unlimited",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Monthly Allowance"
+        },
+        "output_cost_per_1m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Cost Per 1M"
+        },
+        "turn_cost_usd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Cost Usd"
+        },
+        "quota_burn_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quota Burn Pct"
+        },
+        "aa_iq": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Aa Iq"
+        },
+        "aa_engineering": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Aa Engineering"
+        },
+        "speed_tps": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speed Tps"
+        },
+        "bpe": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bpe"
+        },
+        "is_pareto": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Is Pareto"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Context"
+        },
+        "requests_per_5h": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "const": "unlimited",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requests Per 5H"
+        },
+        "requests_per_month": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "const": "unlimited",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requests Per Month"
+        },
+        "privacy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrivacyRecord"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "price_multiplier": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Price Multiplier"
+        },
+        "next_price_change": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PriceChange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "model_id",
+        "name",
+        "max_output",
+        "vision",
+        "tool_calling",
+        "reasoning",
+        "structured_output",
+        "health"
+      ],
+      "title": "Explanation",
+      "type": "object"
+    },
+    "Health": {
+      "additionalProperties": true,
+      "description": "Seven-key orthogonal health metadata; never used for ranking.",
+      "properties": {
+        "state": {
+          "title": "State",
+          "type": "string"
+        },
+        "degraded_windows_7d": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Degraded Windows 7D"
+        },
+        "outage_windows_7d": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Outage Windows 7D"
+        },
+        "observed_ttft_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observed Ttft S"
+        },
+        "observed_tps": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observed Tps"
+        },
+        "fetched_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fetched At"
+        },
+        "scope": {
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "degraded_windows_7d",
+        "outage_windows_7d",
+        "observed_ttft_s",
+        "observed_tps",
+        "fetched_at",
+        "scope"
+      ],
+      "title": "Health",
+      "type": "object"
+    },
+    "PlanPayload": {
+      "additionalProperties": true,
+      "description": "One plan's select payload: picks, provenance, settings and explanations.",
+      "properties": {
+        "plan": {
+          "title": "Plan",
+          "type": "string"
+        },
+        "tiers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tiers",
+          "type": "object"
+        },
+        "names": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Names",
+          "type": "object"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/SnapshotInfo"
+        },
+        "settings": {
+          "$ref": "#/$defs/Settings"
+        },
+        "generated_at": {
+          "title": "Generated At",
+          "type": "string"
+        },
+        "opencode_fetched_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Opencode Fetched At"
+        },
+        "intelligence_fetched_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Intelligence Fetched At"
+        },
+        "explanations": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/Explanation"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Explanations"
+        },
+        "fallbacks": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fallbacks"
+        },
+        "excluded": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ExcludedEntry"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Excluded"
+        },
+        "profiles": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/PlanPayload"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Profiles"
+        }
+      },
+      "required": [
+        "plan",
+        "tiers",
+        "names",
+        "snapshot",
+        "settings",
+        "generated_at",
+        "opencode_fetched_at",
+        "intelligence_fetched_at"
+      ],
+      "title": "PlanPayload",
+      "type": "object"
+    },
+    "PriceChange": {
+      "description": "The next scheduled price change relative to the run's reference time.",
+      "properties": {
+        "at": {
+          "title": "At",
+          "type": "string"
+        },
+        "multiplier": {
+          "title": "Multiplier",
+          "type": "number"
+        }
+      },
+      "required": [
+        "at",
+        "multiplier"
+      ],
+      "title": "PriceChange",
+      "type": "object"
+    },
+    "PrivacyRecord": {
+      "additionalProperties": true,
+      "description": "One model's data-handling and region record as published in select.json.",
+      "properties": {
+        "trains_on_data": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Trains On Data"
+        },
+        "retention_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Retention Days"
+        },
+        "zdr": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Zdr"
+        },
+        "requires_global_region": {
+          "title": "Requires Global Region",
+          "type": "boolean"
+        },
+        "limited_regions": {
+          "title": "Limited Regions",
+          "type": "boolean"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Note"
+        },
+        "agreement_valid_until": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Agreement Valid Until"
+        }
+      },
+      "required": [
+        "trains_on_data",
+        "retention_days",
+        "zdr",
+        "requires_global_region",
+        "limited_regions",
+        "note",
+        "agreement_valid_until"
+      ],
+      "title": "PrivacyRecord",
+      "type": "object"
+    },
+    "Settings": {
+      "description": "The effective selection criteria serialized for provenance (21 keys).",
+      "properties": {
+        "top_n": {
+          "title": "Top N",
+          "type": "integer"
+        },
+        "profile": {
+          "title": "Profile",
+          "type": "string"
+        },
+        "price_basis": {
+          "title": "Price Basis",
+          "type": "string"
+        },
+        "allow_global_region": {
+          "title": "Allow Global Region",
+          "type": "boolean"
+        },
+        "allow_paid_training": {
+          "title": "Allow Paid Training",
+          "type": "boolean"
+        },
+        "allow_free_training": {
+          "title": "Allow Free Training",
+          "type": "boolean"
+        },
+        "max_retention_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Max Retention Days"
+        },
+        "require_zdr": {
+          "title": "Require Zdr",
+          "type": "boolean"
+        },
+        "require_vision": {
+          "title": "Require Vision",
+          "type": "boolean"
+        },
+        "require_tools": {
+          "title": "Require Tools",
+          "type": "boolean"
+        },
+        "require_reasoning": {
+          "title": "Require Reasoning",
+          "type": "boolean"
+        },
+        "exclude_outage": {
+          "title": "Exclude Outage",
+          "type": "boolean"
+        },
+        "exclude_degraded": {
+          "title": "Exclude Degraded",
+          "type": "boolean"
+        },
+        "min_context": {
+          "title": "Min Context",
+          "type": "integer"
+        },
+        "min_output": {
+          "title": "Min Output",
+          "type": "integer"
+        },
+        "max_output_cost": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Max Output Cost"
+        },
+        "max_burn": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Max Burn"
+        },
+        "skip": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Skip",
+          "type": "array"
+        },
+        "prefer": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Prefer",
+          "type": "object"
+        },
+        "weights": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Weights"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "At"
+        }
+      },
+      "required": [
+        "top_n",
+        "profile",
+        "price_basis",
+        "allow_global_region",
+        "allow_paid_training",
+        "allow_free_training",
+        "max_retention_days",
+        "require_zdr",
+        "require_vision",
+        "require_tools",
+        "require_reasoning",
+        "exclude_outage",
+        "exclude_degraded",
+        "min_context",
+        "min_output",
+        "max_output_cost",
+        "max_burn",
+        "skip",
+        "prefer",
+        "weights",
+        "at"
+      ],
+      "title": "Settings",
+      "type": "object"
+    },
+    "SnapshotInfo": {
+      "description": "Where the run's data came from and how fresh the intelligence is.",
+      "properties": {
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "benchmark_source": {
+          "title": "Benchmark Source",
+          "type": "string"
+        },
+        "status_source": {
+          "title": "Status Source",
+          "type": "string"
+        },
+        "status_fetched_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Status Fetched At"
+        },
+        "status_stale": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Status Stale"
+        },
+        "benchmark_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Benchmark Error"
+        },
+        "benchmark_stats": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Benchmark Stats"
+        }
+      },
+      "required": [
+        "source",
+        "benchmark_source",
+        "status_source",
+        "status_fetched_at",
+        "status_stale"
+      ],
+      "title": "SnapshotInfo",
+      "type": "object"
+    }
+  },
+  "$id": "https://ogmo.dev/ogmo/schemas/v1/select.v1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "The published all-plan select.json collection.",
+  "properties": {
+    "plan": {
+      "title": "Plan",
+      "type": "string"
+    },
+    "tiers": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Tiers",
+      "type": "object"
+    },
+    "names": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Names",
+      "type": "object"
+    },
+    "snapshot": {
+      "$ref": "#/$defs/SnapshotInfo"
+    },
+    "settings": {
+      "$ref": "#/$defs/Settings"
+    },
+    "generated_at": {
+      "title": "Generated At",
+      "type": "string"
+    },
+    "opencode_fetched_at": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Opencode Fetched At"
+    },
+    "intelligence_fetched_at": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Intelligence Fetched At"
+    },
+    "explanations": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/Explanation"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Explanations"
+    },
+    "fallbacks": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fallbacks"
+    },
+    "excluded": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/ExcludedEntry"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Excluded"
+    },
+    "profiles": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/PlanPayload"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profiles"
+    },
+    "schema_version": {
+      "const": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "plans": {
+      "additionalProperties": {
+        "$ref": "#/$defs/PlanPayload"
+      },
+      "title": "Plans",
+      "type": "object"
+    }
+  },
+  "required": [
+    "plan",
+    "tiers",
+    "names",
+    "snapshot",
+    "settings",
+    "generated_at",
+    "opencode_fetched_at",
+    "intelligence_fetched_at",
+    "schema_version",
+    "plans"
+  ],
+  "title": "SelectPayload",
+  "type": "object"
+}

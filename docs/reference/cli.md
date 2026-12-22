@@ -38,8 +38,9 @@ Passing `--plan <id>` returns the original single-plan payload. Its fields are a
 top level of the all-plan document under the snapshot's primary plan (`go` by default), so older
 consumers keep working.
 
-`--top-n N` adds ordered `fallbacks` per tier. `--explain` adds per-tier metrics and rationale,
-plus each plan's `excluded` list of dropped models and reasons.
+`--top-n N` adds ordered `fallbacks` per tier. `--explain` adds per-tier metrics and rationale
+(including a Health column in the table formats), plus each plan's `excluded` list of dropped
+models and reasons.
 
 `--all-profiles` selects under every workload profile instead of just `--profile`. JSON nests
 a `profiles` map (profile ID to full single-plan payload) inside each plan entry, with the
@@ -128,11 +129,28 @@ These options apply to `select` and `rank`.
 | `--allow-free-training` | off | Allow free endpoints that train on request data |
 | `--require-zdr` | off | Only allow zero-data-retention models; unknown retention fails |
 | `--max-retention-days <N>` | none | Exclude models retaining data longer than N days; unknown retention fails |
+| `--require-vision` | off | Only allow models whose vision capability is proven; `false`, `null` or missing fails |
+| `--require-tools` | off | Only allow models whose tool-calling capability is proven; `false`, `null` or missing fails |
+| `--require-reasoning` | off | Only allow models whose reasoning capability is proven; `false`, `null` or missing fails |
+| `--exclude-outage` | off | Exclude models in a known outage state (`outage`, `major_outage`, `partial_outage`, case-insensitive); unknown or missing health passes |
+| `--exclude-degraded` | off | Exclude models in a known `degraded` or outage state (`outage`, `major_outage`, `partial_outage`, case-insensitive); unknown or missing health passes |
 
 Privacy filters apply to every tier, including `free`, and to `--prefer` pins. A pinned model
 that fails them is ignored with a warning. Models without privacy data pass unless `--require-zdr`
 or `--max-retention-days` is set. The API's `limited_regions` flag is advisory regional
 availability, not the workspace Global setting, so it does not block on its own.
+
+Capability gates fail closed on unknown: when `--require-vision`, `--require-tools` or
+`--require-reasoning` is set, a model whose capability is `false`, `null` or missing is excluded,
+because only a published `true` proves the capability. With no capability flag set, nothing is
+excluded for capability.
+
+Health filters fail open but are labelled: unknown or missing health passes both flags, and only
+known outage states (`outage`, `major_outage`, `partial_outage`, plus `degraded` for
+`--exclude-degraded`, matched case-insensitively) are excluded. A status feed outage therefore can
+never empty a tier. When an active health filter runs against non-live or stale status metadata,
+a warning is written to stderr while preserving fail-open behavior. Excluded models list
+`health state <state> (--exclude-<flag>)` in their reasons.
 
 ### Selection and command-specific
 

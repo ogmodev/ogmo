@@ -22,6 +22,8 @@ from opencode_go_model_optimizer.formatters.table import (
     _model_map,
     _model_value_cells,
     _next_change,
+    format_capability,
+    format_health,
     render_table,
 )
 from opencode_go_model_optimizer.ingest.models import DEFAULT_PLAN, NormalizedModel
@@ -129,6 +131,11 @@ def settings_payload(criteria: SelectionCriteria) -> dict[str, Any]:
         "allow_free_training": criteria.allow_free_training,
         "max_retention_days": criteria.max_retention_days,
         "require_zdr": criteria.require_zdr,
+        "require_vision": criteria.require_vision,
+        "require_tools": criteria.require_tools,
+        "require_reasoning": criteria.require_reasoning,
+        "exclude_outage": criteria.exclude_outage,
+        "exclude_degraded": criteria.exclude_degraded,
         "min_context": criteria.min_context,
         "min_output": criteria.min_output,
         "max_output_cost": criteria.max_output_cost,
@@ -156,10 +163,27 @@ def _model_metrics(m: NormalizedModel) -> tuple[float | None, float | None]:
     return burn, compute_turn_cost(m)
 
 
+def _health_object(m: NormalizedModel | None, fetched_at: str | None) -> dict[str, Any]:
+    """Explicit seven-key health object; unknown when the model has no attached health."""
+    if m is not None and m.health is not None:
+        return m.health.model_dump(mode="json")
+    return {
+        "state": "unknown",
+        "degraded_windows_7d": None,
+        "outage_windows_7d": None,
+        "observed_ttft_s": None,
+        "observed_tps": None,
+        "fetched_at": fetched_at,
+        "scope": "unknown",
+    }
+
+
 def explain_tiers(
     tiers: dict[str, str],
     models: list[NormalizedModel],
     criteria: SelectionCriteria | None = None,
+    *,
+    health_fetched_at: str | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Build detailed per-tier metrics and selection rationale."""
     model_map = _model_map(models)
@@ -182,6 +206,12 @@ def explain_tiers(
                 "bpe": round(m.bpe, 4) if m.bpe is not None else None,
                 "is_pareto": m.is_pareto,
                 "context": m.limit.context,
+                "max_output": m.limit.output or None,
+                "vision": m.vision,
+                "tool_calling": m.tool_calling,
+                "reasoning": m.reasoning,
+                "structured_output": m.structured_output,
+                "health": _health_object(m, health_fetched_at),
             }
             est = m.request_estimate
             explanations[tier]["requests_per_5h"] = json_count(est.per_5h) if est else None
@@ -197,6 +227,12 @@ def explain_tiers(
             explanations[tier] = {
                 "model_id": full_id or "None",
                 "name": "",
+                "max_output": None,
+                "vision": None,
+                "tool_calling": None,
+                "reasoning": None,
+                "structured_output": None,
+                "health": _health_object(None, health_fetched_at),
             }
     return explanations
 
@@ -375,7 +411,9 @@ def _select_table_headers(*, plan: str | None, explain: bool, show_mult: bool) -
         ]
     )
     if explain:
-        headers.extend(["IQ", "BPE", "Burn %", "Turn Cost"])
+        headers.extend(
+            ["IQ", "BPE", "Burn %", "Turn Cost", "Vision", "Tools", "Reasoning", "Health"]
+        )
         if show_mult:
             headers.append("Price x")
     return headers
@@ -404,6 +442,10 @@ def _select_table_row(
                 format_float(m.bpe, 3),
                 format_burn(burn_val),
                 format_turn_cost(turn_cost),
+                format_capability(m.vision),
+                format_capability(m.tool_calling),
+                format_capability(m.reasoning),
+                format_health(m),
             ]
         )
         if show_mult:

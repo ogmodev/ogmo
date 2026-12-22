@@ -36,6 +36,7 @@ from opencode_go_model_optimizer.ingest.docs import (
     parse_table_rows,
 )
 from opencode_go_model_optimizer.ingest.models import (
+    ModelHealth,
     ModelLimit,
     NormalizedModel,
     Privacy,
@@ -60,14 +61,25 @@ from opencode_go_model_optimizer.ingest.snapshot import (
     save_cached_snapshot,
     save_snapshot,
 )
+from opencode_go_model_optimizer.ingest.status import (
+    STATUS_URL,
+    StatusSnapshot,
+    fetch_status,
+    parse_status,
+    window_counts,
+)
 from opencode_go_model_optimizer.timestamps import format_timestamp
 from tests.conftest import (
     CATALOGUE_HTTP_DATA,
     FIXTURES_DIR,
     MDX_TEXT,
     TEST_CONSOLE_PROFILES,
+    create_temp_snapshot,
+    isolated_env,
     mock_http_client,
     patched_sources,
+    run_cli_capture,
+    run_cli_json,
 )
 from tests.factories import make_model
 
@@ -144,6 +156,39 @@ def test_parse_catalogue_http_uses_opencode_go_provider_not_owned_by():
     assert models[0].full_id == "opencode-go/theta-pro"
 
 
+def test_catalogue_capabilities_extraction():
+    items = [
+        {"id": "vision-model", "modalities": {"input": ["text", "image/jpeg"]}},
+        {"id": "text-model", "modalities": {"input": ["text"]}},
+        {"id": "unknown-model"},
+        {"id": "tools-off", "capabilities": {"tools": {"supported": False}}},
+    ]
+    models = {m.id: m for m in parse_catalogue_http(items)}
+
+    assert models["vision-model"].vision is True
+    assert models["text-model"].vision is False
+    assert models["unknown-model"].vision is None
+    assert models["tools-off"].tool_calling is False
+
+
+def test_catalogue_capabilities_malformed_values_ignored():
+    items = [
+        {"id": "int-tools", "capabilities": {"tools": 1}},
+        {"id": "str-tools", "capabilities": {"tools": "true"}},
+        {"id": "list-tools", "capabilities": {"tools": []}},
+        {"id": "str-modalities", "modalities": {"input": "text"}},
+        {"id": "junk-modalities", "modalities": {"input": [1, None]}},
+        {"id": "mixed-modalities", "modalities": {"input": [1, None, "image/png"]}},
+    ]
+    models = {m.id: m for m in parse_catalogue_http(items)}
+
+    for model_id in ("int-tools", "str-tools", "list-tools"):
+        assert models[model_id].tool_calling is None
+    assert models["str-modalities"].vision is None
+    assert models["junk-modalities"].vision is None
+    assert models["mixed-modalities"].vision is True
+
+
 def test_snapshot_lifecycle(tmp_path):
     models = parse_catalogue_http(CATALOGUE_HTTP_DATA)
     snap = create_snapshot(models, privacy=parse_privacy(MDX_TEXT))
@@ -163,6 +208,90 @@ def test_snapshot_lifecycle(tmp_path):
     assert loaded.schema_version == snap.schema_version
     assert len(loaded.models) == len(snap.models)
     assert loaded.models[0].id == snap.models[0].id
+
+
+def test_snapshot_lifecycle_pre_capability_v4_loads(tmp_path):
+    snap = load_snapshot(FIXTURES_DIR / "live_snapshot.json")
+    assert snap.schema_version == 4
+    assert all(
+        (m.vision, m.tool_calling, m.reasoning, m.structured_output) == (None, None, None, None)
+        for m in snap.models
+    )
+
+    out_file = tmp_path / "pre-capability-snapshot.json"
+    save_snapshot(snap, out_file)
+    payload = json.loads(out_file.read_text(encoding="utf-8"))
+    assert all(model["vision"] is None for model in payload["models"])
+
+    reloaded = load_snapshot(out_file)
+    assert all(
+        (m.vision, m.tool_calling, m.reasoning, m.structured_output) == (None, None, None, None)
+        for m in reloaded.models
+    )
+
+
+def test_snapshot_lifecycle_capability_values_roundtrip(tmp_path):
+    model = make_model("cap-model", vision=True, tool_calling=False)
+    snap = Snapshot(opencode_fetched_at="2026-01-01T00:00:00Z", plan="go", models=[model])
+    out_file = tmp_path / "capability-snapshot.json"
+    save_snapshot(snap, out_file)
+
+    loaded = load_snapshot(out_file).models[0]
+    assert loaded.vision is True
+    assert loaded.tool_calling is False
+    assert loaded.reasoning is None
+    assert loaded.structured_output is None
+
+
+def test_snapshot_rejects_lax_capability_values(tmp_path):
+    snap = Snapshot(
+        opencode_fetched_at="2026-01-01T00:00:00Z",
+        plan="go",
+        models=[make_model("strict-cap")],
+    )
+    out_file = tmp_path / "strict-capability-snapshot.json"
+    save_snapshot(snap, out_file)
+    payload = json.loads(out_file.read_text(encoding="utf-8"))
+
+    for field in ("vision", "tool_calling", "reasoning", "structured_output"):
+        for lax in ("yes", 1, "on", "no", 0):
+            corrupted = json.loads(json.dumps(payload))
+            corrupted["models"][0][field] = lax
+            out_file.write_text(json.dumps(corrupted), encoding="utf-8")
+            with pytest.raises(ValueError):
+                load_snapshot(out_file)
+
+    for strict in (True, False, None):
+        payload["models"][0]["vision"] = strict
+        out_file.write_text(json.dumps(payload), encoding="utf-8")
+        assert load_snapshot(out_file).models[0].vision is strict
+
+
+def test_structured_output_absent_is_null():
+    catalogue = {
+        m.id: m
+        for m in parse_catalogue_http(
+            [
+                {"id": "cat-absent"},
+                {"id": "cat-false", "capabilities": {"structured_output": {"supported": False}}},
+            ]
+        )
+    }
+    assert catalogue["cat-absent"].structured_output is None
+    assert catalogue["cat-false"].structured_output is False
+
+    assert _extract_metadata({}).get("structured_output") is None
+    assert _extract_metadata({"structured_output": True})["structured_output"] is True
+    for malformed in (1, "true"):
+        assert _extract_metadata({"structured_output": malformed}).get("structured_output") is None
+
+    filled = make_model("filled")
+    merge_catalogue_metadata([filled], models_dev_metadata={"filled": {"structured_output": True}})
+    assert filled.structured_output is True
+
+    kept = make_model("kept", structured_output=False)
+    merge_catalogue_metadata([kept], models_dev_metadata={"kept": {"structured_output": True}})
+    assert kept.structured_output is False
 
 
 def test_extract_token_cost_and_model_limit_edge_cases():
@@ -716,6 +845,36 @@ def test_extract_metadata_edge_cases():
     }
 
 
+def test_models_dev_capabilities_extraction():
+    metadata = _extract_metadata(
+        {
+            "tool_call": True,
+            "reasoning": {"supported": False},
+            "modalities": {"input": ["text", "image"]},
+        }
+    )
+
+    assert metadata["tool_calling"] is True
+    assert metadata["reasoning"] is False
+    assert metadata["vision"] is True
+    assert metadata.get("structured_output") is None
+
+    flat = _extract_metadata({"tool_call": False, "structured_output": True})
+    assert flat["tool_calling"] is False
+    assert flat["structured_output"] is True
+
+
+def test_models_dev_attachment_is_not_vision():
+    pdf_only = _extract_metadata({"attachment": True, "modalities": {"input": ["text", "pdf"]}})
+    assert pdf_only["vision"] is False
+
+    attachment_only = _extract_metadata({"attachment": True})
+    assert attachment_only.get("vision") is None
+
+    # An input list with no string tokens publishes nothing: unknown, not False.
+    assert _extract_metadata({"modalities": {"input": [1, None]}}).get("vision") is None
+
+
 def test_fetch_models_dev_success_and_failure():
     payload = {"opencode-go": {"models": {"m": {"release_date": "2026-01-01"}}}}
 
@@ -763,6 +922,46 @@ def test_merge_catalogue_metadata_models_dev_backfill():
     assert existing.release_date == "2025-01-01"
     assert existing.limit.context == 1000
     assert existing.limit.output == 2000
+
+
+def test_merge_capabilities_catalogue_wins_over_models_dev():
+    catalogue_models = parse_catalogue_http(
+        [
+            {
+                "id": "conflict",
+                "capabilities": {
+                    "tools": {"supported": False},
+                    "reasoning": {"supported": True},
+                },
+                "modalities": {"input": ["text"]},
+            },
+            {"id": "dev-only"},
+        ]
+    )
+    models_dev = parse_models_dev(
+        {
+            "opencode-go": {
+                "models": {
+                    "conflict": {
+                        "tool_call": True,
+                        "reasoning": False,
+                        "attachment": True,
+                        "modalities": {"input": ["text", "image"]},
+                    },
+                    "dev-only": {"tool_call": True},
+                }
+            }
+        }
+    )
+
+    merged = {
+        m.id: m for m in merge_catalogue_metadata(catalogue_models, models_dev_metadata=models_dev)
+    }
+    conflict = merged["conflict"]
+    assert conflict.tool_calling is False
+    assert conflict.reasoning is True
+    assert conflict.vision is False
+    assert merged["dev-only"].tool_calling is True
 
 
 def test_fetch_aa_benchmarks_robust_parsing():
@@ -1913,6 +2112,10 @@ def test_fetch_and_build_snapshot_uses_and_populates_aa_cache(tmp_path):
             "opencode_go_model_optimizer.ingest.snapshot.fetch_aa_benchmarks",
             side_effect=fake_live,
         ) as mock_aa,
+        patch(
+            "opencode_go_model_optimizer.ingest.snapshot.fetch_status",
+            return_value=StatusSnapshot(),
+        ),
     ):
         snap_live = fetch_and_build_snapshot(plan="go", aa_cache_ttl=86400)
         assert mock_aa.call_count == 1
@@ -2102,6 +2305,10 @@ def test_fetch_and_build_snapshot_infinite_aa_ttl_any_age_then_live(tmp_path):
             "opencode_go_model_optimizer.ingest.snapshot.fetch_aa_benchmarks",
             side_effect=fake_live,
         ) as mock_aa,
+        patch(
+            "opencode_go_model_optimizer.ingest.snapshot.fetch_status",
+            return_value=StatusSnapshot(),
+        ),
     ):
         cache_path = save_cached_aa_benchmarks(cached_data)
         assert cache_path is not None
@@ -2134,3 +2341,300 @@ def test_fetch_and_build_snapshot_infinite_aa_ttl_any_age_then_live(tmp_path):
         assert cached.intelligence_fetched_at.endswith("Z")
         assert live.intelligence_fetched_at is not None
         assert live.intelligence_fetched_at.endswith("Z")
+
+
+_HEALTH_KEYS = {
+    "state",
+    "degraded_windows_7d",
+    "outage_windows_7d",
+    "observed_ttft_s",
+    "observed_tps",
+    "fetched_at",
+    "scope",
+}
+
+
+def _status_fixture() -> dict:
+    """Load the synthetic status feed fixture."""
+    return json.loads((FIXTURES_DIR / "status.json").read_text(encoding="utf-8"))
+
+
+def test_status_parse_exact_go_id():
+    snapshot = parse_status(_status_fixture())
+    health = snapshot.health
+    assert health["alpha-flash"].state == "operational"
+    assert health["charlie-4.7"].state == "outage"
+    assert health["delta-contributor"].state == "maintenance"  # verbatim, never coerced
+    assert health["echo-5.6-luna"].state == "unknown"
+    assert health["hotel-flash"].state == "operational"  # first entry wins
+    assert "alpha-pro" not in health  # payg component only
+    assert "tango-free" not in health  # free component only
+    assert "golf-3" not in health  # only another entry's base
+    assert snapshot.stale is False
+    assert snapshot.fetched_at is not None and snapshot.fetched_at.endswith("Z")
+
+
+def test_status_health_reaches_select_explanation(tmp_path, capsys):
+    model = make_model(
+        "bravo-5.3", input=1.0, output=2.0, plan_allowances={"go": 100.0}, aa_iq=60.0
+    )
+    with patched_sources([model], status=parse_status(_status_fixture())):
+        snap = fetch_and_build_snapshot(plan="go")
+    path = tmp_path / "snapshot.json"
+    save_snapshot(snap, path)
+
+    data = run_cli_json(capsys, "select", "--plan", "go", "--explain", "--snapshot", str(path))
+
+    heavy = data["explanations"]["heavy"]["health"]
+    assert set(heavy) == _HEALTH_KEYS
+    assert heavy["state"] == "degraded" and heavy["scope"] == "model"
+    assert data["explanations"]["free"]["model_id"] == "None"
+    for explanation in data["explanations"].values():
+        assert set(explanation["health"]) == _HEALTH_KEYS
+    free = data["explanations"]["free"]["health"]
+    assert free["state"] == "unknown"
+    assert free["scope"] == "unknown"
+    assert free["degraded_windows_7d"] is None
+    assert free["outage_windows_7d"] is None
+    assert free["observed_ttft_s"] is None
+    assert free["observed_tps"] is None
+    assert free["fetched_at"] == data["snapshot"]["status_fetched_at"]
+
+
+def test_status_parse_near_match_and_base_unknown():
+    health = parse_status(_status_fixture()).health
+    assert "oscar-5" not in health  # only oscar-5-pro exists
+    assert "golf-3" not in health  # appears only as another entry's base
+    service_only = {
+        "components": [{"service": "go", "status": "degraded", "breakdown": []}],
+    }
+    assert parse_status(service_only).health == {}  # service state is never interpolated
+
+
+def test_status_parse_state_passthrough_and_junk():
+    health = parse_status(_status_fixture()).health
+    assert health["delta-contributor"].state == "maintenance"
+    payload = {
+        "components": [
+            {
+                "service": "go",
+                "breakdown": [
+                    "not-a-dict",
+                    {"id": 7, "status": "operational"},
+                    {"id": "num-state", "status": 3},
+                    {"id": "mixed-case", "status": "  Degraded "},
+                    {"id": "variant", "status": "Major_Outage"},
+                    {"id": "dup", "status": "operational"},
+                    {"id": "dup", "status": "outage"},
+                ],
+            }
+        ]
+    }
+    parsed = parse_status(payload).health
+    assert set(parsed) == {"num-state", "mixed-case", "variant", "dup"}
+    assert parsed["num-state"].state == "unknown"
+    assert parsed["mixed-case"].state == "degraded"
+    assert parsed["variant"].state == "major_outage"
+    assert parsed["dup"].state == "operational"  # first entry wins
+
+
+def _parse_speed(speed: dict) -> ModelHealth:
+    payload = {
+        "components": [
+            {"service": "go", "breakdown": [{"id": "m", "status": "operational", "speed": speed}]}
+        ]
+    }
+    return parse_status(payload).health["m"]
+
+
+def test_status_speed_guards():
+    assert _parse_speed({"ttft": 1788}).observed_ttft_s == 1.788  # upstream is milliseconds
+    for bad_ttft in ("bad", True, 0, -5):
+        assert _parse_speed({"ttft": bad_ttft}).observed_ttft_s is None
+    for bad_tps in (True, 0, "fast"):
+        assert _parse_speed({"tps": bad_tps}).observed_tps is None
+    assert _parse_speed({"tps": 42.5}).observed_tps == 42.5
+
+
+def test_status_non_finite_speed_is_unknown():
+    """Upstream ``1e400`` (parsed as inf) or NaN must never reach published JSON."""
+    for non_finite in (math.inf, -math.inf, math.nan, 1e400):
+        assert _parse_speed({"ttft": non_finite}).observed_ttft_s is None
+        assert _parse_speed({"tps": non_finite}).observed_tps is None
+
+
+def test_status_wrong_shaped_containers_are_total():
+    """Valid JSON with non-list components/history parses to unknown, never TypeError."""
+    assert parse_status({"components": 5}).health == {}
+    health = parse_status(
+        {"components": [{"service": "go", "breakdown": [{"id": "m"}]}], "history": 5}
+    ).health
+    assert health["m"].degraded_windows_7d is None
+    assert health["m"].outage_windows_7d is None
+    assert window_counts({"history": 5}, "m") == {
+        "degraded_windows_7d": None,
+        "outage_windows_7d": None,
+    }
+
+
+def test_status_overflowing_speed_is_unknown():
+    """A JSON integer too large for a float is unknown, never OverflowError."""
+    huge = 10**400
+    assert _parse_speed({"ttft": huge}).observed_ttft_s is None
+    assert _parse_speed({"tps": huge}).observed_tps is None
+
+
+def test_status_window_counts():
+    payload = _status_fixture()
+    assert window_counts(payload, "bravo-5.3") == {
+        "degraded_windows_7d": 4,
+        "outage_windows_7d": 1,
+    }
+    assert window_counts(payload, "alpha-flash") == {
+        "degraded_windows_7d": 0,
+        "outage_windows_7d": 0,
+    }
+    assert window_counts(payload, "charlie-4.7") == {
+        "degraded_windows_7d": None,
+        "outage_windows_7d": None,
+    }
+
+
+def test_status_ttft_is_never_load_bearing():
+    payload = _status_fixture()
+    baseline = parse_status(payload)
+    payload["components"][0]["breakdown"][1]["speed"] = {"ttft": "bad", "tps": True}
+    parsed = parse_status(payload)
+    assert set(parsed.health) == set(baseline.health)
+    assert parsed.health["bravo-5.3"].observed_ttft_s is None
+    assert parsed.health["bravo-5.3"].observed_tps is None
+
+
+def _status_timeout(request: httpx.Request) -> httpx.Response:
+    raise httpx.ReadTimeout("timed out", request=request)
+
+
+@pytest.mark.parametrize(
+    "handler",
+    [
+        lambda request: httpx.Response(404, text="<html>not found</html>"),
+        lambda request: httpx.Response(500),
+        lambda request: httpx.Response(
+            200, text='{"components": []}', headers={"content-type": "text/html"}
+        ),
+        lambda request: httpx.Response(
+            200, text="{not json", headers={"content-type": "application/json"}
+        ),
+        _status_timeout,
+    ],
+    ids=["404-html", "500", "wrong-content-type", "invalid-json", "timeout"],
+)
+def test_status_unavailable_degrades(handler):
+    errors: list[str] = []
+    client = mock_http_client(handler)
+    with patch.dict(os.environ, isolated_env(), clear=True):
+        assert fetch_status(client=client, errors=errors) is None
+    assert errors
+    joined = " ".join(errors)
+    for forbidden in ("x-api-key", "authorization", "<html>", "not found", "components"):
+        assert forbidden not in joined
+
+
+def test_status_unexpected_parse_error_still_degrades(monkeypatch):
+    """Any residual parser exception is caught at the boundary, not just HTTPError/ValueError."""
+
+    def boom(_payload):
+        raise TypeError("unexpected shape")
+
+    monkeypatch.setattr("opencode_go_model_optimizer.ingest.status.parse_status", boom)
+    errors: list[str] = []
+    client = mock_http_client(lambda request: httpx.Response(200, json={"components": []}))
+    with patch.dict(os.environ, isolated_env(), clear=True):
+        assert fetch_status(client=client, errors=errors) is None
+    assert errors == ["TypeError"]
+
+
+def test_status_unexpected_error_degrades_snapshot():
+    """A status fetch that raises an unexpected exception still yields an unavailable snapshot."""
+    model = make_model("bravo-5.3", input=1.0, output=2.0, plan_allowances={"go": 100.0})
+    with (
+        patched_sources([model]),
+        patch(
+            "opencode_go_model_optimizer.ingest.snapshot.fetch_status",
+            side_effect=TypeError("unexpected shape"),
+        ),
+    ):
+        snap = fetch_and_build_snapshot(plan="go")
+    assert snap.metadata.status_source == "unavailable"
+    assert snap.metadata.health == {}
+    assert any("OpenCode status feed unavailable" in w for w in snap.warnings)
+
+
+def test_status_no_credentials():
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return httpx.Response(
+            200, json={"stale": False, "components": [{"service": "go", "breakdown": []}]}
+        )
+
+    client = mock_http_client(handler)
+    with patch.dict(os.environ, isolated_env(AA_API_KEY="secret-key"), clear=True):
+        snapshot = fetch_status(client=client)
+    assert snapshot is not None
+    assert len(captured) == 1
+    assert "x-api-key" not in captured[0].headers
+    assert "authorization" not in captured[0].headers
+    assert str(captured[0].url) == STATUS_URL
+
+
+def test_status_snapshot_roundtrip(tmp_path, capsys):
+    model = make_model("bravo-5.3", input=1.0, output=2.0, plan_allowances={"go": 100.0})
+    status = parse_status(_status_fixture())
+    with patched_sources([model], status=status):
+        snap = fetch_and_build_snapshot(plan="go")
+    path = tmp_path / "snapshot.json"
+    save_snapshot(snap, path)
+
+    loaded = load_snapshot(path)
+    assert loaded.schema_version == 4
+    assert loaded.metadata.health == snap.metadata.health
+    assert loaded.metadata.health["bravo-5.3"].state == "degraded"
+    assert loaded.metadata.status_source == "live"
+    assert loaded.metadata.status_fetched_at == status.fetched_at
+    assert loaded.metadata.status_stale is False
+
+    legacy = load_snapshot(FIXTURES_DIR / "live_snapshot.json")
+    assert legacy.metadata.health == {}
+    assert legacy.metadata.status_source == "unknown"
+
+    out = tmp_path / "outage.json"
+    with patched_sources([model], status=None):
+        run_cli_capture(capsys, "fetch", "--out", str(out))
+    saved = load_snapshot(out)
+    assert saved.metadata.status_source == "unavailable"
+    assert saved.metadata.health == {}
+    assert saved.metadata.status_fetched_at is None
+    unavailable = [w for w in saved.warnings if w.startswith("OpenCode status feed unavailable")]
+    assert len(unavailable) == 1
+
+
+@pytest.mark.parametrize(("transient", "expected"), [(True, 4), (False, 1)])
+def test_status_outage_preserves_exit_codes(tmp_path, capsys, transient, expected):
+    path = create_temp_snapshot(tmp_path)
+    snap = load_snapshot(path)
+    snap.metadata.status_source = "unavailable"
+    snap.metadata.health = {}
+    snap.metadata.status_fetched_at = None
+    snap.metadata.benchmark_error = (
+        "rate limited" if transient else "Artificial Analysis returned HTTP 401 (invalid key)"
+    )
+    snap.metadata.benchmark_error_transient = transient
+    for m in snap.models:
+        m.aa_iq = None
+        m.aa_engineering = None
+        m.aa_categories = {}
+    save_snapshot(snap, path)
+
+    run_cli_capture(capsys, "select", "--snapshot", str(path), expect=expected)

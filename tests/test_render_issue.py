@@ -357,6 +357,11 @@ def test_data_page_lists_every_catalogue_model(tmp_path: Path) -> None:
     assert "no AA ranking" in md
     assert "| `opencode-go/old` | - | dropped | - | unknown | - |" in md
     assert "[models.json](models.json ':ignore')" in md
+    for name in ("select", "models", "free-matrix"):
+        assert f"[v1 schema](schemas/v1/{name}.v1.schema.json ':ignore')" in md
+        assert (
+            _SCRIPT_PATH.parents[1] / "docs" / "schemas" / "v1" / f"{name}.v1.schema.json"
+        ).is_file()
 
     rows = json.loads(models_path.read_text(encoding="utf-8"))
     assert len(rows) == len(rank_models) + 1
@@ -390,6 +395,128 @@ def test_data_page_finds_models_only_in_snapshot(
     assert by_id["opencode-go/solo"]["aa_ranking"] is False
     assert by_id["opencode-go/scored"]["aa_ranking"] is True
     assert by_id["opencode-go/solo"]["status"] == "eligible"
+
+
+def test_models_rows_carry_capabilities() -> None:
+    """Nulls dropped by rank.json survive in models.json rows; max_output aliases limit.output."""
+    from optimizer_issue.common import build_models_rows
+
+    select_payload = {
+        "tiers": {"heavy": "opencode-go/model-a"},
+        "explanations": {
+            "heavy": {
+                "model_id": "opencode-go/model-a",
+                "name": "Model A",
+                "vision": None,
+                "tool_calling": True,
+                "reasoning": None,
+                "structured_output": None,
+                "max_output": 2048,
+            }
+        },
+        "excluded": [{"model_id": "opencode-go/model-b", "reasons": ["status is 'deprecated'"]}],
+    }
+    rank_models = [
+        {"full_id": "opencode-go/model-a", "name": "Model A", "tool_calling": True},
+        {"full_id": "opencode-go/model-b", "name": "Model B"},
+    ]
+    snapshot_payload = {
+        "models": [
+            {
+                "id": "model-a",
+                "name": "Model A",
+                "vision": None,
+                "limit": {"context": 1000, "output": 4096},
+            },
+            {"id": "model-b", "name": "Model B", "limit": {"context": 1000, "output": 512}},
+        ]
+    }
+
+    rows = build_models_rows(select_payload, rank_models, snapshot_payload)
+
+    assert len(rows) == 2
+    capability_keys = {"vision", "tool_calling", "reasoning", "structured_output", "max_output"}
+    for row in rows:
+        assert capability_keys <= set(row)
+    by_id = {row["model_id"]: row for row in rows}
+    row_a = by_id["opencode-go/model-a"]
+    assert row_a["vision"] is None
+    assert row_a["tool_calling"] is True
+    assert row_a["max_output"] == 4096
+    assert by_id["opencode-go/model-b"]["max_output"] == 512
+
+
+def test_capability_row_maps_zero_max_output_to_none() -> None:
+    """Only positive ints survive for max_output; 0, booleans and negatives fall through to None."""
+    from optimizer_issue.common import _capability_row
+
+    assert _capability_row({"max_output": 0}, {"limit": {"output": 0}})["max_output"] is None
+    assert _capability_row({"limit": {"output": 0}}, {"max_output": 4096})["max_output"] == 4096
+    assert _capability_row({"max_output": 0, "limit": {"output": 2048}})["max_output"] == 2048
+    assert _capability_row({"max_output": True}, {"limit": {"output": False}})["max_output"] is None
+    assert _capability_row({"max_output": True}, {"limit": {"output": 1024}})["max_output"] == 1024
+    assert _capability_row({"max_output": -1}, {"limit": {"output": 512}})["max_output"] == 512
+
+
+def test_models_rows_carry_health() -> None:
+    """Every models.json row carries the explicit seven-key health object."""
+    from optimizer_issue.common import build_models_rows
+
+    health_keys = {
+        "state",
+        "degraded_windows_7d",
+        "outage_windows_7d",
+        "observed_ttft_s",
+        "observed_tps",
+        "fetched_at",
+        "scope",
+    }
+    fetched_at = "2026-12-20T12:00:00Z"
+    snapshot_payload = {
+        "metadata": {
+            "health": {
+                "model-a": {
+                    "state": "degraded",
+                    "degraded_windows_7d": 3,
+                    "outage_windows_7d": None,
+                    "observed_ttft_s": 0.9,
+                    "observed_tps": 42.0,
+                    "fetched_at": fetched_at,
+                    "scope": "model",
+                }
+            },
+            "status_fetched_at": fetched_at,
+        }
+    }
+
+    rows = build_models_rows(_select_payload(), _rank_models(), snapshot_payload)
+
+    assert rows
+    for row in rows:
+        assert set(row["health"]) == health_keys
+    by_id = {row["model_id"]: row for row in rows}
+    assert by_id["opencode-go/model-a"]["health"]["state"] == "degraded"
+    unmatched = by_id["opencode-go/model-b"]["health"]
+    assert unmatched["state"] == "unknown"
+    assert unmatched["fetched_at"] == fetched_at
+    assert unmatched["scope"] == "unknown"
+
+
+def test_short_model_id_strips_only_the_provider_prefix() -> None:
+    from optimizer_issue.common import _short_model_id
+
+    assert _short_model_id("opencode-go/model-a") == "model-a"
+    assert _short_model_id("opencode-go/nested/model") == "nested/model"
+    assert _short_model_id("other/model") == "other/model"
+
+
+def test_health_row_tolerates_malformed_metadata() -> None:
+    """A raw snapshot's unvalidated health metadata never crashes the projection."""
+    from optimizer_issue.common import _health_row
+
+    assert _health_row("m", {"health": ["x"]})["state"] == "unknown"
+    assert _health_row("m", {"health": {"m": "oops"}})["state"] == "unknown"
+    assert _health_row("m", {"health": {"m": {"state": "outage"}}})["state"] == "outage"
 
 
 def test_optimizer_output_comment_success_and_failure(tmp_path: Path) -> None:
@@ -510,6 +637,84 @@ def test_render_analysis_markdown_and_cli(tmp_path: Path) -> None:
         assert root.tag.endswith("svg")
         if name == "pareto-frontier.svg":
             assert "Heavy Band" in svg_path.read_text(encoding="utf-8")
+
+
+def test_render_analysis_placeholders_a_null_free_pick(tmp_path: Path) -> None:
+    """A null free pick renders as `-` in the table and `["-"]` in the graph, never None."""
+    select_path = tmp_path / "select.json"
+    _write_json(select_path, _select_payload())
+    rank_path = tmp_path / "rank.json"
+    _write_json(rank_path, _rank_payload(_rank_models()))
+    free_matrix_file = tmp_path / "free_matrix.json"
+    _write_json(
+        free_matrix_file,
+        [
+            {
+                "label": "Default",
+                "flags": "",
+                "model_id": None,
+                "zdr_eligible": None,
+                "trains_on_data": None,
+                "retention_days": None,
+                "limited_regions": None,
+            },
+            {
+                "label": "Allow free training",
+                "flags": "--allow-free-training",
+                "model_id": "opencode-go/free-default",
+                "zdr_eligible": True,
+                "trains_on_data": False,
+                "retention_days": 0,
+                "limited_regions": False,
+            },
+        ],
+    )
+    analysis_out = tmp_path / "analysis.md"
+    issue_out = tmp_path / "issue.md"
+
+    res = subprocess.run(
+        [
+            sys.executable,
+            str(_SCRIPT_PATH),
+            "--select-json",
+            str(select_path),
+            "--rank-json",
+            str(rank_path),
+            "--free-matrix-json",
+            str(free_matrix_file),
+            "--analysis-output",
+            str(analysis_out),
+            "--output",
+            str(issue_out),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert res.returncode == 0
+    content = analysis_out.read_text(encoding="utf-8")
+    assert "opencode-go/free-default" in content
+    assert "flowchart LR" in content
+    assert "`-`" in content
+    assert '["-"]' in content
+    assert '["None"]' not in content
+    assert "`None`" not in content
+
+
+def test_free_matrix_label_fallback_agrees_between_table_and_graph() -> None:
+    """An explicit null label renders as the same numbered setting in both surfaces."""
+    md = _MOD.render_analysis_markdown(
+        _select_payload(),
+        [],
+        free_matrix=[
+            {"label": None, "flags": "", "model_id": None},
+            {"flags": "", "model_id": "opencode-go/free-a"},
+        ],
+    )
+    section = md.split("Live Free-Tier Picks")[1]
+    assert "None" not in section
+    assert section.count("Setting 1") == 2
+    assert section.count("Setting 2") == 2
 
 
 def test_render_analysis_uses_stored_quality(tmp_path: Path) -> None:

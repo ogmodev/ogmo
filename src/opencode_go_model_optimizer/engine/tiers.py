@@ -5,8 +5,12 @@ from dataclasses import dataclass
 
 from opencode_go_model_optimizer.engine.criteria import (
     SelectionCriteria,
+    active_capability_gates,
+    active_health_gates,
+    capability_reasons,
     catalogue_eligibility_reason,
     exclusion_reasons,
+    health_reasons,
     passes_privacy,
 )
 from opencode_go_model_optimizer.engine.free_tier import rank_free_models, recency_key
@@ -49,8 +53,18 @@ class BenchmarksUnavailableError(ValueError):
         self.transient = transient
 
 
-def _apply_filters(models: list[NormalizedModel], c: SelectionCriteria) -> list[NormalizedModel]:
-    """Apply privacy/region, context, output, output-cost, and quota-burn constraints."""
+class CapabilityGateError(ValueError):
+    """The active capability gates leave no models to rank.
+
+    This is a filter outcome, not an Artificial Analysis failure: it must not be
+    reported (or exited) as a benchmark/transient error.
+    """
+
+
+def _apply_non_gate_filters(
+    models: list[NormalizedModel], c: SelectionCriteria
+) -> list[NormalizedModel]:
+    """Apply privacy/region, context, output-cost, and burn constraints."""
     skips = c.skip_models
     min_ctx = c.min_context
     min_out = c.min_output
@@ -67,6 +81,15 @@ def _apply_filters(models: list[NormalizedModel], c: SelectionCriteria) -> list[
         and (min_out <= 0 or m.limit.output >= min_out)
         and (max_cost is None or m.is_zero_cost or m.cost.output <= max_cost)
         and (max_burn is None or compute_burn_pct(m) <= max_burn)
+    ]
+
+
+def _apply_filters(models: list[NormalizedModel], c: SelectionCriteria) -> list[NormalizedModel]:
+    """Apply privacy/region, capability, health, context, output-cost, and burn constraints."""
+    return [
+        m
+        for m in _apply_non_gate_filters(models, c)
+        if not capability_reasons(m, c) and not health_reasons(m, c)
     ]
 
 
@@ -173,11 +196,26 @@ def _pool(frontier: list[NormalizedModel], min_quality: float) -> list[Normalize
 
 
 def _rank_paid_tiers(
-    evaluated: list[NormalizedModel], c: SelectionCriteria
+    evaluated: list[NormalizedModel],
+    c: SelectionCriteria,
+    *,
+    gates_removed_benchmarked: bool = False,
 ) -> dict[str, list[NormalizedModel]]:
     """Rank the Pareto frontier for each paid tier's objective."""
     benchmarked = filter_benchmarked_models(evaluated, c.skip_models)
     if not benchmarked:
+        gates = [*active_capability_gates(c), *active_health_gates(c)]
+        if gates and (not evaluated or gates_removed_benchmarked):
+            # Active gates emptied the pool or removed every benchmarked model
+            # (a filter outcome must not be blamed on Artificial Analysis).
+            reason = (
+                "no models remain after filtering"
+                if not evaluated
+                else "no benchmarked models remain after filtering"
+            )
+            raise CapabilityGateError(
+                f"{reason} (active gates: {', '.join(gates)}); no tier can be ranked"
+            )
         raise BenchmarksUnavailableError(
             "Pareto ranking requires Artificial Analysis benchmarks, but no eligible "
             "models have benchmark data; AA data is missing or failed"
@@ -238,11 +276,17 @@ def _diversify_free_tier(selected: dict[str, str], free_ranked: list[NormalizedM
 
 
 def _allocate_tiers(
-    models: list[NormalizedModel], c: SelectionCriteria, evaluated: list[NormalizedModel]
+    models: list[NormalizedModel],
+    c: SelectionCriteria,
+    evaluated: list[NormalizedModel],
+    *,
+    gates_removed_benchmarked: bool = False,
 ) -> tuple[dict[str, str], dict[str, list[NormalizedModel]], list[NormalizedModel]]:
     """Allocate tiers from one evaluated pool; paid tiers may share a model."""
     free_ranked = rank_free_models(evaluated, skip_models=c.skip_models, plan=c.plan)
-    tier_rankings = _rank_paid_tiers(evaluated, c)
+    tier_rankings = _rank_paid_tiers(
+        evaluated, c, gates_removed_benchmarked=gates_removed_benchmarked
+    )
     selected, used = _seed_selection(models, c.preferred_tiers, free_ranked, c.plan)
     _pick_paid_tiers(selected, used, tier_rankings)
     if "free" not in c.preferred_tiers:
@@ -254,17 +298,27 @@ def _allocate_tiers(
 
 def _prepare_models(
     models: list[NormalizedModel], c: SelectionCriteria, *, available_only: bool = False
-) -> list[NormalizedModel]:
-    """Apply price basis and selection filters, optionally restricting to available models."""
-    filtered = _apply_filters(apply_price_basis(models, c.price_basis, c.at), c)
-    return [m for m in filtered if is_model_available(m)] if available_only else filtered
+) -> tuple[list[NormalizedModel], bool]:
+    """Apply price basis and filters; report whether active gates removed all benchmarked models."""
+    non_gate = _apply_non_gate_filters(apply_price_basis(models, c.price_basis, c.at), c)
+    if available_only:
+        non_gate = [m for m in non_gate if is_model_available(m)]
+    filtered = [m for m in non_gate if not capability_reasons(m, c) and not health_reasons(m, c)]
+    gates_removed_benchmarked = bool(
+        (active_capability_gates(c) or active_health_gates(c))
+        and filter_benchmarked_models(non_gate, c.skip_models)
+        and not filter_benchmarked_models(filtered, c.skip_models)
+    )
+    return filtered, gates_removed_benchmarked
 
 
 def select_tiers(models: list[NormalizedModel], c: SelectionCriteria) -> TierSelection:
     """Pick one model per tier plus up to ``c.top_n`` ordered candidates."""
-    filtered = _prepare_models(models, c)
+    filtered, gates_removed_benchmarked = _prepare_models(models, c)
     evaluated = _evaluate(filtered, c)
-    selected, tier_rankings, free_ranked = _allocate_tiers(filtered, c, evaluated)
+    selected, tier_rankings, free_ranked = _allocate_tiers(
+        filtered, c, evaluated, gates_removed_benchmarked=gates_removed_benchmarked
+    )
     primary = {tier: selected.get(tier, "") for tier in STANDARD_TIERS}
     selected_ids = set(primary.values())
     excluded = [
@@ -307,10 +361,12 @@ def select_tiers(models: list[NormalizedModel], c: SelectionCriteria) -> TierSel
 
 def rank_catalog(models: list[NormalizedModel], c: SelectionCriteria) -> list[NormalizedModel]:
     """Rank available models by Pareto metrics and annotate tier assignments."""
-    available_models = _prepare_models(models, c, available_only=True)
+    available_models, gates_removed_benchmarked = _prepare_models(models, c, available_only=True)
     evaluated = _evaluate(available_models, c)
     ranked = sorted(evaluated, key=lambda m: _pareto_rank_key(m))
-    tiers_map, _, _ = _allocate_tiers(available_models, c, evaluated)
+    tiers_map, _, _ = _allocate_tiers(
+        available_models, c, evaluated, gates_removed_benchmarked=gates_removed_benchmarked
+    )
     tier_by_full_id: dict[str, str] = {}
     for tier_name, full_id in tiers_map.items():
         if full_id and full_id not in tier_by_full_id:

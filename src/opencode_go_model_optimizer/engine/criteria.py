@@ -26,6 +26,11 @@ class SelectionCriteria:
     allow_free_training: bool = False
     max_retention_days: int | None = None
     require_zdr: bool = False
+    require_vision: bool = False
+    require_tools: bool = False
+    require_reasoning: bool = False
+    exclude_outage: bool = False
+    exclude_degraded: bool = False
     min_context: int = 0
     min_output: int = 0
     max_output_cost: float | None = None
@@ -77,6 +82,57 @@ def passes_privacy(m: NormalizedModel, c: SelectionCriteria) -> bool:
     return privacy_reason(m, c) is None
 
 
+_CAPABILITY_GATES: tuple[tuple[str, str, str], ...] = (
+    ("vision", "require_vision", "vision capability not proven (--require-vision)"),
+    ("tool_calling", "require_tools", "tool_calling capability not proven (--require-tools)"),
+    ("reasoning", "require_reasoning", "reasoning capability not proven (--require-reasoning)"),
+)
+
+
+def capability_reasons(m: NormalizedModel, c: SelectionCriteria) -> list[str]:
+    """Named reasons for each required capability this model does not prove."""
+    return [
+        reason
+        for field, flag, reason in _CAPABILITY_GATES
+        if getattr(c, flag) and getattr(m, field) is not True
+    ]
+
+
+def active_capability_gates(c: SelectionCriteria) -> list[str]:
+    """Return the CLI option name of every active capability gate, in gate order."""
+    return [f"--{flag.replace('_', '-')}" for _, flag, _ in _CAPABILITY_GATES if getattr(c, flag)]
+
+
+# Health gates are deliberately fail-open: only KNOWN-bad states match, and an
+# unknown/missing state can never empty a tier.
+_OUTAGE_STATES: frozenset[str] = frozenset({"outage", "major_outage", "partial_outage"})
+_DEGRADED_STATES: frozenset[str] = frozenset({"degraded", *_OUTAGE_STATES})
+_HEALTH_GATES: tuple[tuple[str, frozenset[str]], ...] = (
+    ("exclude_outage", _OUTAGE_STATES),
+    ("exclude_degraded", _DEGRADED_STATES),
+)
+
+
+def health_reasons(m: NormalizedModel, c: SelectionCriteria) -> list[str]:
+    """Named reasons for active health filters matching a KNOWN state; unknown passes."""
+    health = m.health
+    state = (
+        health.state.strip().lower() if health is not None and health.state is not None else None
+    )
+    if not state:
+        return []
+    return [
+        f"health state {state} (--{flag.replace('_', '-')})"
+        for flag, states in _HEALTH_GATES
+        if getattr(c, flag) and state in states
+    ]
+
+
+def active_health_gates(c: SelectionCriteria) -> list[str]:
+    """Return the CLI option name of every active health gate, in gate order."""
+    return [f"--{flag.replace('_', '-')}" for flag, _ in _HEALTH_GATES if getattr(c, flag)]
+
+
 def is_eligible_free(m: NormalizedModel, plan: str = DEFAULT_PLAN) -> bool:
     """Return whether published prices and allowances put a model in the free pool."""
     return classify_catalog_model(m, plan)[0] == "free"
@@ -90,6 +146,12 @@ def exclusion_reasons(m: NormalizedModel, c: SelectionCriteria) -> list[str]:
     privacy = privacy_reason(m, c)
     if privacy is not None:
         return [privacy]
+    capabilities = capability_reasons(m, c)
+    if capabilities:
+        return capabilities
+    health = health_reasons(m, c)
+    if health:
+        return health
     if kind == "free":
         return []
     return (

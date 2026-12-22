@@ -16,7 +16,10 @@ from opencode_go_model_optimizer.engine import (
 )
 from opencode_go_model_optimizer.engine.criteria import (
     SelectionCriteria,
+    capability_reasons,
+    exclusion_reasons,
     has_benchmark_data,
+    health_reasons,
     is_eligible_free,
 )
 from opencode_go_model_optimizer.engine.free_tier import rank_free_models, recency_key
@@ -28,19 +31,28 @@ from opencode_go_model_optimizer.engine.pareto import (
 )
 from opencode_go_model_optimizer.engine.tiers import (
     BenchmarksUnavailableError,
+    CapabilityGateError,
     rank_catalog,
     select_tiers,
 )
 from opencode_go_model_optimizer.formatters.rank import format_rank_json
+from opencode_go_model_optimizer.formatters.select import explain_tiers
 from opencode_go_model_optimizer.ingest.models import (
+    ModelHealth,
     ModelLimit,
     NormalizedModel,
     Privacy,
     RequestEstimate,
+    SnapshotMetadata,
     TokenCost,
     classify_catalog_model,
 )
-from opencode_go_model_optimizer.ingest.snapshot import apply_plan, load_snapshot, plan_models
+from opencode_go_model_optimizer.ingest.snapshot import (
+    apply_plan,
+    attach_health,
+    load_snapshot,
+    plan_models,
+)
 from tests.conftest import FIXTURES_DIR
 from tests.factories import (
     attach_general_mix_estimates,
@@ -285,6 +297,310 @@ def test_pareto_exclusions_use_benchmark_eligibility():
             "reasons": ["no Artificial Analysis benchmark for Pareto paid tiers"],
         }
     ]
+
+
+def test_capability_gate_matrix():
+    reason = "vision capability not proven (--require-vision)"
+    vision_true = make_model(
+        "vision-true", aa_iq=90.0, output=1.0, monthly_allowance=50.0, vision=True
+    )
+    vision_false = make_model(
+        "vision-false", aa_iq=80.0, output=1.0, monthly_allowance=50.0, vision=False
+    )
+    vision_none = make_model(
+        "vision-none", aa_iq=70.0, output=1.0, monthly_allowance=50.0, vision=None
+    )
+    vision_missing = make_model("vision-missing", aa_iq=60.0, output=1.0, monthly_allowance=50.0)
+    free_ok = make_model("free-ok", vision=True, release_date="2026-12-01")
+    free_blocked = make_model("free-blocked", vision=False, release_date="2026-12-09")
+    models = [vision_true, vision_false, vision_none, vision_missing, free_ok, free_blocked]
+
+    criteria = SelectionCriteria(require_vision=True)
+    for blocked in (vision_false, vision_none, vision_missing, free_blocked):
+        assert capability_reasons(blocked, criteria) == [reason]
+        assert exclusion_reasons(blocked, criteria) == [reason]
+    assert capability_reasons(vision_true, criteria) == []
+
+    selection = select_tiers(models, criteria)
+    assert {m.full_id for m in selection.models} == {vision_true.full_id, free_ok.full_id}
+    assert selection.primary["free"] == free_ok.full_id
+    assert {item["model_id"] for item in selection.excluded} == {
+        vision_false.full_id,
+        vision_none.full_id,
+        vision_missing.full_id,
+        free_blocked.full_id,
+    }
+    assert all(item["reasons"] == [reason] for item in selection.excluded)
+
+    baseline = select_tiers(models, SelectionCriteria())
+    assert baseline.primary["free"] == free_blocked.full_id
+    assert all(capability_reasons(m, SelectionCriteria()) == [] for m in models)
+
+
+_CAPABILITY_GATE_CASES = [
+    ("require_vision", "vision", "vision capability not proven (--require-vision)"),
+    ("require_tools", "tool_calling", "tool_calling capability not proven (--require-tools)"),
+    ("require_reasoning", "reasoning", "reasoning capability not proven (--require-reasoning)"),
+]
+
+
+@pytest.mark.parametrize(("flag", "field", "reason"), _CAPABILITY_GATE_CASES)
+def test_capability_gate_matrix_all_flags(flag, field, reason):
+    common = {"aa_iq": 80.0, "output": 1.0, "monthly_allowance": 50.0}
+    proven = make_model(f"{field}-true", **common, **{field: True})
+    unproven = [
+        make_model(f"{field}-false", **common, **{field: False}),
+        make_model(f"{field}-none", **common, **{field: None}),
+        make_model(f"{field}-missing", **common),
+    ]
+
+    criteria = SelectionCriteria(**{flag: True})
+    for blocked in unproven:
+        assert capability_reasons(blocked, criteria) == [reason]
+        assert exclusion_reasons(blocked, criteria) == [reason]
+    assert capability_reasons(proven, criteria) == []
+
+    selection = select_tiers([proven, *unproven], criteria)
+    assert {m.full_id for m in selection.models} == {proven.full_id}
+    assert {item["model_id"] for item in selection.excluded} == {m.full_id for m in unproven}
+    assert all(item["reasons"] == [reason] for item in selection.excluded)
+
+
+def test_capability_gate_no_flag_excludes_nothing():
+    all_none = make_model(
+        "all-none",
+        aa_iq=80.0,
+        output=1.0,
+        monthly_allowance=50.0,
+        vision=None,
+        tool_calling=None,
+        reasoning=None,
+        structured_output=None,
+    )
+    plain = make_model("plain", aa_iq=80.0, output=1.0, monthly_allowance=50.0)
+    criteria = SelectionCriteria()
+
+    assert capability_reasons(all_none, criteria) == []
+    assert exclusion_reasons(all_none, criteria) == []
+    none_picks = select_tiers([all_none], criteria).primary
+    plain_picks = select_tiers([plain], criteria).primary
+    assert none_picks["heavy"] == all_none.full_id
+    assert {tier for tier, pick in none_picks.items() if pick} == {
+        tier for tier, pick in plain_picks.items() if pick
+    }
+
+
+def test_health_gate_outage_reason():
+    reason = "health state outage (--exclude-outage)"
+    outage = make_model("outage", aa_iq=90.0, output=1.0, monthly_allowance=50.0)
+    outage.health = ModelHealth(state="outage")
+    healthy = make_model("healthy", aa_iq=60.0, output=1.0, monthly_allowance=50.0)
+    healthy.health = ModelHealth(state="operational")
+    unmonitored = make_model("unmonitored", aa_iq=50.0, output=1.0, monthly_allowance=50.0)
+
+    criteria = SelectionCriteria(exclude_outage=True)
+    assert health_reasons(outage, criteria) == [reason]
+    assert exclusion_reasons(outage, criteria) == [reason]
+    for model in (healthy, unmonitored):
+        assert health_reasons(model, criteria) == []
+        assert exclusion_reasons(model, criteria) == []
+
+    selection = select_tiers([outage, healthy, unmonitored], criteria)
+    assert outage.full_id not in selection.primary.values()
+    assert outage.full_id not in {m.full_id for m in selection.models}
+    reasons = {item["model_id"]: item["reasons"] for item in selection.excluded}
+    assert reasons[outage.full_id] == [reason]
+
+    # With no flag the outage model is a normal candidate.
+    assert health_reasons(outage, SelectionCriteria()) == []
+    assert exclusion_reasons(outage, SelectionCriteria()) == []
+
+
+_HEALTH_FLAG_COMBOS = [
+    (),
+    ("exclude_outage",),
+    ("exclude_degraded",),
+    ("exclude_outage", "exclude_degraded"),
+]
+
+
+@pytest.mark.parametrize("flags", _HEALTH_FLAG_COMBOS, ids=lambda flags: "+".join(flags) or "none")
+@pytest.mark.parametrize(
+    "state",
+    [
+        "operational",
+        "degraded",
+        "Degraded",
+        "outage",
+        "  OUTAGE ",
+        "major_outage",
+        "partial_outage",
+        "maintenance",
+        "unknown",
+        None,
+    ],
+)
+def test_health_gate_reason_matrix(state, flags):
+    model = make_model("subject", aa_iq=80.0, output=1.0, monthly_allowance=50.0)
+    if state is not None:
+        model.health = ModelHealth(state=state)
+    criteria = SelectionCriteria(**dict.fromkeys(flags, True))
+
+    norm = state.strip().lower() if state is not None else None
+    expected: list[str] = []
+    if norm in {"outage", "major_outage", "partial_outage"}:
+        if "exclude_outage" in flags:
+            expected.append(f"health state {norm} (--exclude-outage)")
+        if "exclude_degraded" in flags:
+            expected.append(f"health state {norm} (--exclude-degraded)")
+    elif norm == "degraded" and "exclude_degraded" in flags:
+        expected.append("health state degraded (--exclude-degraded)")
+
+    assert health_reasons(model, criteria) == expected
+    assert exclusion_reasons(model, criteria) == expected
+
+
+def test_attach_health_strips_only_the_provider_prefix():
+    """One bare-id rule: the known provider prefix goes, a nested path stays."""
+    nested = NormalizedModel(id="opencode-go/nested/model")
+    plain = NormalizedModel(id="plain")
+    metadata = SnapshotMetadata(
+        health={
+            "nested/model": ModelHealth(state="outage"),
+            "plain": ModelHealth(state="degraded"),
+        }
+    )
+    attach_health([nested, plain], metadata)
+    assert nested.health is not None and nested.health.state == "outage"
+    assert plain.health is not None and plain.health.state == "degraded"
+
+
+def test_health_gate_empty_health_map_passes():
+    models = [
+        make_model("paid", aa_iq=80.0, output=1.0, monthly_allowance=50.0),
+        make_model("free", release_date="2026-12-01"),
+    ]
+    attach_health(models, SnapshotMetadata(health={}))
+    baseline = select_tiers(models, SelectionCriteria())
+
+    for flags in _HEALTH_FLAG_COMBOS:
+        selection = select_tiers(models, SelectionCriteria(**dict.fromkeys(flags, True)))
+        assert selection.primary == baseline.primary
+        assert selection.excluded == []
+
+
+def test_health_free_pool_gate():
+    paid = make_model("paid", aa_iq=80.0, output=1.0, monthly_allowance=50.0)
+    degraded_free = make_model("degraded-free", release_date="2026-12-09")
+    degraded_free.health = ModelHealth(state="degraded")
+    unknown_free = make_model("unknown-free", release_date="2026-12-01")
+    models = [paid, degraded_free, unknown_free]
+
+    baseline = select_tiers(models, SelectionCriteria())
+    assert baseline.primary["free"] == degraded_free.full_id
+
+    gated = select_tiers(models, SelectionCriteria(exclude_degraded=True))
+    assert gated.primary["free"] == unknown_free.full_id
+    assert degraded_free.full_id not in {m.full_id for m in gated.models}
+    reasons = {item["model_id"]: item["reasons"] for item in gated.excluded}
+    assert reasons[degraded_free.full_id] == ["health state degraded (--exclude-degraded)"]
+    assert unknown_free.full_id not in reasons
+
+
+def test_health_non_scoring_invariants():
+    """Health is orthogonal metadata: permuting or removing it reproduces every ranking output."""
+    models = _get_fixture_models()
+    criteria = SelectionCriteria(plan="go")
+    sentinel = 9999.0  # health observed speed; contamination of speed_tps would be visible
+
+    def rank_fields(pool):
+        return {
+            m.id: (m.rank, m.bpe, m.effective_quality, m.speed_tps)
+            for m in rank_catalog(pool, criteria)
+        }
+
+    baseline_selection = select_tiers(models, criteria)
+    baseline_rank = rank_fields(models)
+    baseline_explain = explain_tiers(
+        baseline_selection.primary, baseline_selection.models, criteria
+    )
+
+    full_outage = {
+        m.id: ModelHealth(
+            state="outage",
+            degraded_windows_7d=56,
+            outage_windows_7d=56,
+            observed_ttft_s=12.5,
+            observed_tps=sentinel,
+            fetched_at="2026-01-01T00:00:00Z",
+            scope="model",
+        )
+        for m in models
+    }
+    sparse = {
+        m.id: ModelHealth(state="degraded", observed_tps=sentinel, scope="model")
+        for idx, m in enumerate(models)
+        if idx % 2 == 0
+    }
+
+    for health in (full_outage, sparse):
+        variant = [m.model_copy(deep=True) for m in models]
+        attach_health(variant, SnapshotMetadata(health=health))
+
+        selection = select_tiers(variant, criteria)
+        assert selection.primary == baseline_selection.primary
+        assert selection.candidates == baseline_selection.candidates
+
+        ranked = rank_fields(variant)
+        assert set(ranked) == set(baseline_rank)
+        for model_id, fields in baseline_rank.items():
+            assert ranked[model_id] == fields
+        assert all(fields[3] != sentinel for fields in ranked.values())
+
+        explained = explain_tiers(selection.primary, selection.models, criteria)
+        for tier, payload in baseline_explain.items():
+            assert explained[tier]["speed_tps"] == payload["speed_tps"]
+
+
+def test_capability_gate_free_pool():
+    reason = "tool_calling capability not proven (--require-tools)"
+    free_none = make_model("free-none", tool_calling=None, release_date="2026-12-09")
+    free_ok = make_model("free-ok", tool_calling=True, release_date="2026-12-01")
+    paid_blocked = make_model(
+        "paid-blocked", aa_iq=70.0, output=1.0, monthly_allowance=50.0, tool_calling=None
+    )
+    paid_ok = make_model(
+        "paid-ok", aa_iq=80.0, output=1.0, monthly_allowance=50.0, tool_calling=True
+    )
+    models = [free_none, free_ok, paid_blocked, paid_ok]
+
+    baseline = select_tiers(models, SelectionCriteria())
+    assert baseline.primary["free"] == free_none.full_id
+
+    selection = select_tiers(models, SelectionCriteria(require_tools=True))
+    assert selection.primary["free"] == free_ok.full_id
+    reasons = {item["model_id"]: item["reasons"] for item in selection.excluded}
+    assert reasons[free_none.full_id] == [reason]
+    assert reasons[paid_blocked.full_id] == [reason]
+    assert paid_ok.full_id not in reasons
+
+
+def test_capability_gate_prefer_cannot_bypass():
+    reason = "vision capability not proven (--require-vision)"
+    pinned = make_model(
+        "pinned-no-vision", aa_iq=90.0, output=1.0, monthly_allowance=50.0, vision=False
+    )
+    capable = make_model("capable", aa_iq=60.0, output=1.0, monthly_allowance=50.0, vision=True)
+    criteria = SelectionCriteria(preferred_tiers={"heavy": "pinned-no-vision"}, require_vision=True)
+
+    assert capability_reasons(pinned, criteria) == [reason]
+    selection = select_tiers([pinned, capable], criteria)
+    assert selection.primary["heavy"] == capable.full_id
+    assert pinned.full_id not in selection.primary.values()
+    assert any(
+        item["model_id"] == pinned.full_id and item["reasons"] == [reason]
+        for item in selection.excluded
+    )
 
 
 def test_preferred_models_are_not_reported_as_excluded():
@@ -1522,6 +1838,41 @@ def test_ineligible_paid_aa_is_a_hard_failure(allocator, scenario):
 
     with pytest.raises(BenchmarksUnavailableError, match="no eligible models"):
         allocator([make_model("benchmarked", **overrides)], criteria)
+
+
+@pytest.mark.parametrize("allocator", [select_tiers, rank_catalog], ids=["select", "rank"])
+def test_capability_emptied_pool_is_not_an_aa_failure(allocator):
+    models = [make_model("no-vision", aa_iq=80.0, output=1.0, monthly_allowance=50.0)]
+
+    with pytest.raises(CapabilityGateError, match="--require-vision") as excinfo:
+        allocator(models, SelectionCriteria(require_vision=True))
+
+    assert "Artificial Analysis" not in str(excinfo.value)
+    assert not isinstance(excinfo.value, BenchmarksUnavailableError)
+
+    # A single unbenchmarked vision-capable model still reports the real AA failure.
+    unbenchmarked = [make_model("vision-no-aa", vision=True, output=1.0, monthly_allowance=50.0)]
+    with pytest.raises(BenchmarksUnavailableError, match="no eligible models"):
+        allocator(unbenchmarked, SelectionCriteria(require_vision=True))
+
+    # If the gate removes the benchmarked model(s) and leaves only unbenchmarked
+    # models, it is still a gate outcome, not an AA failure.
+    mixed = [
+        make_model("no-vision", aa_iq=80.0, output=1.0, monthly_allowance=50.0),
+        make_model("vision-no-aa", vision=True, output=1.0, monthly_allowance=50.0),
+    ]
+    with pytest.raises(CapabilityGateError, match="--require-vision") as mixed_exc:
+        allocator(mixed, SelectionCriteria(require_vision=True))
+    assert "Artificial Analysis" not in str(mixed_exc.value)
+    assert not isinstance(mixed_exc.value, BenchmarksUnavailableError)
+
+    outage = make_model("outage-aa", aa_iq=80.0, output=1.0, monthly_allowance=50.0)
+    outage.health = ModelHealth(state="outage")
+    healthy_unbenchmarked = make_model("healthy-no-aa", output=1.0, monthly_allowance=50.0)
+    with pytest.raises(CapabilityGateError, match="--exclude-outage") as health_exc:
+        allocator([outage, healthy_unbenchmarked], SelectionCriteria(exclude_outage=True))
+    assert "Artificial Analysis" not in str(health_exc.value)
+    assert not isinstance(health_exc.value, BenchmarksUnavailableError)
 
 
 def test_coding_only_paid_benchmark_satisfies_aa_requirement():

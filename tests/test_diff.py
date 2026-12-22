@@ -1,10 +1,18 @@
 """Tests for snapshot drift diffing."""
 
+import json
+
 import pytest
 
 from opencode_go_model_optimizer.engine.diff import diff_snapshots
 from opencode_go_model_optimizer.engine.tiers import BenchmarksUnavailableError
-from opencode_go_model_optimizer.ingest.models import NormalizedModel, Snapshot
+from opencode_go_model_optimizer.ingest.models import (
+    ModelHealth,
+    NormalizedModel,
+    Snapshot,
+    SnapshotMetadata,
+)
+from opencode_go_model_optimizer.ingest.snapshot import load_snapshot, save_snapshot
 from tests.factories import attach_general_mix_estimates, make_model, make_snapshot
 
 
@@ -206,6 +214,54 @@ def test_capability_changes_detected_and_rendered():
     assert same.capability_changes == {}
 
 
+def test_diff_reports_capability_change_across_milestone_boundary(tmp_path):
+    fields = {
+        "name": "Boundary Model",
+        "context": 1000,
+        "max_output": 100,
+        "input": 1.0,
+        "output": 2.0,
+        "monthly_allowance": 15.0,
+        "aa_iq": 50.0,
+        "aa_engineering": 45.0,
+    }
+    old_path = tmp_path / "old.json"
+    save_snapshot(_snapshot("2026-01-01T00:00:00Z", [make_model("boundary", **fields)]), old_path)
+    # Simulate a pre-capability v4 payload: drop the additive keys entirely.
+    payload = json.loads(old_path.read_text(encoding="utf-8"))
+    for model in payload["models"]:
+        for key in ("vision", "tool_calling", "reasoning", "structured_output"):
+            model.pop(key, None)
+    old_path.write_text(json.dumps(payload), encoding="utf-8")
+    old_snap = load_snapshot(old_path)  # must not reject the older v4 payload
+
+    new_snap = _snapshot(
+        "2026-02-01T00:00:00Z",
+        [make_model("boundary", **fields, vision=True, tool_calling=False)],
+    )
+    diff = diff_snapshots(old_snap, new_snap, plan="go")
+
+    # Backfilling None -> value on the new tri-state fields must not flood the first diff.
+    assert diff.capability_changes == {}
+    assert diff.has_changes() is False
+
+    # Transitions between known values (and known -> None) are still reported.
+    v2_old = _snapshot(
+        "2026-02-01T00:00:00Z",
+        [make_model("boundary", **fields, vision=True, tool_calling=False, reasoning=True)],
+    )
+    v2_new = _snapshot(
+        "2026-03-01T00:00:00Z",
+        [make_model("boundary", **fields, vision=False, tool_calling=True, reasoning=None)],
+    )
+    v2_diff = diff_snapshots(v2_old, v2_new, plan="go")
+    assert v2_diff.capability_changes["boundary"] == {
+        "vision": (True, False),
+        "tool_calling": (False, True),
+        "reasoning": (True, None),
+    }
+
+
 def test_diff_snapshots_requires_eligible_paid_benchmarks():
     old_models = _old_models()
     new_models = _new_models()
@@ -218,3 +274,58 @@ def test_diff_snapshots_requires_eligible_paid_benchmarks():
             _snapshot("2026-01-01T00:00:00Z", old_models),
             _snapshot("2026-02-01T00:00:00Z", new_models),
         )
+
+
+def test_diff_ignores_health_only_changes(tmp_path):
+    """Health metadata is not a diff capability: a health-only change is invisible."""
+    models = attach_general_mix_estimates(
+        [
+            make_model(
+                "steady-model",
+                name="Steady Model",
+                monthly_allowance=15.0,
+                plan_allowances={"go": 15.0},
+                input=1.0,
+                output=2.0,
+                context=200000,
+                aa_iq=70.0,
+                aa_engineering=65.0,
+            ),
+            make_model("steady-free", name="Steady Free", release_date="2026-01-01"),
+        ]
+    )
+    old = _snapshot("2026-01-01T00:00:00Z", [m.model_copy(deep=True) for m in models])
+    new = _snapshot("2026-01-01T00:00:00Z", [m.model_copy(deep=True) for m in models])
+    old.metadata = SnapshotMetadata(status_source="unknown")
+    new.metadata = SnapshotMetadata(
+        health={
+            "steady-model": ModelHealth(
+                state="outage",
+                observed_tps=9999.0,
+                fetched_at="2026-02-01T00:00:00Z",
+            )
+        },
+        status_source="live",
+        status_fetched_at="2026-02-01T00:00:00Z",
+        status_stale=True,
+    )
+
+    diff = diff_snapshots(old, new, plan="go")
+
+    assert diff.has_changes() is False
+    assert diff.capability_changes == {}
+    assert diff.changes == []
+    assert "health" not in json.dumps(diff.model_dump(mode="json"))
+
+    # The metadata difference is real: it survives the v4 save/load round-trip.
+    old_path = tmp_path / "old.json"
+    new_path = tmp_path / "new.json"
+    save_snapshot(old, old_path)
+    save_snapshot(new, new_path)
+    old_loaded = load_snapshot(old_path)
+    new_loaded = load_snapshot(new_path)
+    assert old_loaded.metadata.health == {}
+    assert old_loaded.metadata.status_source == "unknown"
+    assert new_loaded.metadata.health["steady-model"].state == "outage"
+    assert new_loaded.metadata.status_source == "live"
+    assert new_loaded.metadata.status_stale is True

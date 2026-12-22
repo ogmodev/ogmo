@@ -26,6 +26,21 @@ def _model_value_cells(m: NormalizedModel) -> list[str]:
     ]
 
 
+def format_capability(value: bool | None) -> str:
+    """Render a tri-state capability as yes / no / ? (unknown is never 'no')."""
+    if value is None:
+        return "?"
+    return "yes" if value else "no"
+
+
+def format_health(m: NormalizedModel) -> str:
+    """Render a model's health compactly; unknown is visibly distinct from healthy."""
+    health = m.health
+    if health is None or not health.state or health.state == "unknown":
+        return "?"
+    return {"operational": "ok", "degraded": "deg", "outage": "out"}.get(health.state, health.state)
+
+
 def _requests_cell(m: NormalizedModel) -> str:
     est = m.request_estimate
     if est is None:

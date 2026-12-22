@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "plan": "go",
+  "plans": {
+    "go": {
+      "plan": "go",
+      "tiers": {
+        "heavy": "opencode-go/alpha",
+        "balanced": "opencode-go/beta",
+        "light": "opencode-go/gamma",
+        "free": "opencode-go/delta"
+      },
+      "fallbacks": {
+        "heavy": [
+          "opencode-go/alpha",
+          "opencode-go/delta",
+          "opencode-go/epsilon"
+        ],
+        "balanced": [
+          "opencode-go/beta"
+        ]
+      }
+    }
+  }
+}

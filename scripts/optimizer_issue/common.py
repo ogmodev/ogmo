@@ -8,7 +8,7 @@ from html import escape
 from pathlib import Path
 from typing import Any, Literal
 
-from opencode_go_model_optimizer.constants import PROVIDER_ID
+from opencode_go_model_optimizer.constants import PROVIDER_ID, bare_model_id
 from opencode_go_model_optimizer.engine.tiers import STANDARD_TIERS
 from opencode_go_model_optimizer.formatters.markdown import (
     format_allowance_value,
@@ -68,7 +68,7 @@ def _model_burn_pct(m: dict[str, Any]) -> float | None:
 
 def _short_model_id(model_id: Any) -> str:
     """Return a model id without the provider prefix."""
-    return str(model_id).removeprefix(f"{PROVIDER_ID}/")
+    return bare_model_id(str(model_id))
 
 
 def _short_id(m: dict[str, Any]) -> str:
@@ -514,6 +514,69 @@ def _snapshot_models(snapshot_payload: dict[str, Any] | None) -> dict[str, dict[
     return {_model_id(m): m for m in models if _model_id(m)}
 
 
+_HEALTH_KEYS = (
+    "state",
+    "degraded_windows_7d",
+    "outage_windows_7d",
+    "observed_ttft_s",
+    "observed_tps",
+    "fetched_at",
+    "scope",
+)
+
+
+def _health_row(bare_id: str, metadata: dict[str, Any]) -> dict[str, Any]:
+    """Project one model's health as an explicit seven-key object.
+
+    Snapshot metadata stores health per bare model id. An unmatched model reads
+    state ``unknown`` with the snapshot's fetch provenance, and every key is
+    always emitted, so no consumer sees a null-dropped dump.
+    """
+    health_map = metadata.get("health")
+    stored_entry = health_map.get(bare_id) if isinstance(health_map, dict) else None
+    stored = dict(stored_entry) if isinstance(stored_entry, dict) else {}
+    row: dict[str, Any] = {
+        "state": "unknown",
+        "degraded_windows_7d": None,
+        "outage_windows_7d": None,
+        "observed_ttft_s": None,
+        "observed_tps": None,
+        "fetched_at": metadata.get("status_fetched_at"),
+        "scope": "unknown",
+    }
+    row.update({key: stored[key] for key in _HEALTH_KEYS if key in stored})
+    return row
+
+
+_CAPABILITY_KEYS = ("vision", "tool_calling", "reasoning", "structured_output")
+
+
+def _capability_row(*sources: dict[str, Any]) -> dict[str, Any]:
+    """Project capability keys across ordered sources, always emitting every key.
+
+    Each capability takes the first non-None value in source order (snapshot,
+    rank, explanation), so a null that ``rank.json`` dropped survives. The
+    ``max_output`` alias prefers each source's ``max_output`` then its nested
+    ``limit.output``, keeping only positive ints and mapping absent/``0``/invalid
+    values to ``None``.
+    """
+    row: dict[str, Any] = {
+        key: next((s.get(key) for s in sources if s.get(key) is not None), None)
+        for key in _CAPABILITY_KEYS
+    }
+    row["max_output"] = None
+    for source in sources:
+        limit = source.get("limit")
+        for value in (
+            source.get("max_output"),
+            limit.get("output") if isinstance(limit, dict) else None,
+        ):
+            if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+                row["max_output"] = value
+                return row
+    return row
+
+
 def _eligible_reason(
     model_id: str,
     rank_by_id: dict[str, dict[str, Any]],
@@ -558,6 +621,7 @@ def build_models_rows(
     }
     rank_by_id = {_model_id(m): m for m in rank_models if _model_id(m)}
     snapshot_by_id = _snapshot_models(snapshot_payload)
+    snapshot_metadata = (snapshot_payload or {}).get("metadata") or {}
     selected: dict[str, list[str]] = {}
     for tier, full_id in tiers.items():
         if full_id:
@@ -583,17 +647,20 @@ def build_models_rows(
         else:
             status = "eligible"
             reason = _eligible_reason(model_id, rank_by_id, set(selected))
-        rows.append(
-            {
-                "model_id": model_id,
-                "name": rank_row.get("name") or ex.get("name") or snap_row.get("name") or "",
-                "status": status,
-                "tiers": selected.get(model_id, []),
-                "aa_ranking": bool(_has_benchmarks(aa)) if aa else None,
-                "rank": rank_row.get("rank"),
-                "reason": reason,
-            }
-        )
+        row = {
+            "model_id": model_id,
+            "name": rank_row.get("name") or ex.get("name") or snap_row.get("name") or "",
+            "status": status,
+            "tiers": selected.get(model_id, []),
+            "aa_ranking": bool(_has_benchmarks(aa)) if aa else None,
+            "rank": rank_row.get("rank"),
+            "reason": reason,
+        }
+        row.update(_capability_row(snap_row, rank_row, ex))
+        # Health comes from snapshot metadata by bare id, never from the whole-row
+        # choice above (rank/snapshot/explanation dumps drop nulls).
+        row["health"] = _health_row(_short_model_id(model_id), snapshot_metadata)
+        rows.append(row)
     return rows
 
 
