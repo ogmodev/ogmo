@@ -10,7 +10,7 @@ Consumers read the published `select.json` on GitHub Pages instead of running th
 
 Accurate Pareto tier selections at a stable public JSON endpoint, with transparent provenance and an honest warning whenever the intelligence behind the picks is stale.
 
-## Current Milestone: v0.2 Control Plane & Ecosystem Signals
+## Milestone v0.2 Control Plane & Ecosystem Signals — SHIPPED 2026-12-22
 
 **Goal:** Harden the published JSON control plane with live-contract CI, capability and health metadata as orthogonal (non-scoring) signals, and frozen v1 schemas — without touching Pareto-only ranking or the additive `schema_version: 1` contract.
 
@@ -44,11 +44,11 @@ Accurate Pareto tier selections at a stable public JSON endpoint, with transpare
 - ✓ Normalized model capabilities (`vision`, `tool_calling`, `reasoning`, `structured_output`, `max_output` alias) in snapshots, `models.json`, and `select.json`, with fail-closed `--require-vision` / `--require-tools` / `--require-reasoning` filters — Phase 2 (v0.2)
 - ✓ Orthogonal OpenCode status ingestion as non-scoring `health` metadata, with `--exclude-outage` / `--exclude-degraded` filters — Phase 3 (v0.2)
 - ✓ Clean per-model ZDR fields in `free-matrix.json` from a typed builder, and verified copy-paste `jq` consumer recipes in `docs/` — Phase 5 (v0.2)
+- ✓ Live contract tests on the Run Optimizer schedule with neutral transient AA handling and last-good deploy preservation — v0.2
+- ✓ Published versioned JSON Schemas (`select` / `models` / `free-matrix` v1) with CI contract tests before publish — v0.2
 
 ### Active
 
-- [ ] Run the live contract tests on the Run Optimizer schedule (v0.2)
-- [ ] Published versioned JSON Schemas (`select` / `models` / `free-matrix` v1) with CI contract tests (v0.2)
 - [ ] Code goals: modularity, DRY, and fewer lines of code without losing core functionality
 
 ### Out of Scope
@@ -60,7 +60,7 @@ Accurate Pareto tier selections at a stable public JSON endpoint, with transpare
 
 ## Context
 
-The CLI ingests the OpenCode API and docs, models.dev metadata and Artificial Analysis benchmarks into a normalized snapshot. Selection applies eligibility and privacy filters before Pareto ranking and renders CLI output; the same data feeds the Actions step summary, a single PR comment, Docsify pages with SVG/Mermaid charts, and raw JSON datasets. A separate monitor job watches benchmark health across scheduled runs and manages one GitHub issue. Offline tests use synthetic fixtures; live contract and browser verification are opt-in. Repository: `github.com/ogmodev/ogmo` (moved from `dbensmith/opencode-go-model-optimizer` on 2026-12-14, landed on main via PR #109; canonical published URLs are `https://ogmo.dev/ogmo/…`; the Python package, CLI name, and module path `opencode_go_model_optimizer` are unchanged).
+The CLI ingests the OpenCode API and docs, models.dev metadata and Artificial Analysis benchmarks into a normalized snapshot. Selection applies eligibility and privacy filters before Pareto ranking and renders CLI output; the same data feeds the Actions step summary, a single PR comment, Docsify pages with SVG/Mermaid charts, and raw JSON datasets. A separate monitor job watches benchmark health across scheduled runs and manages one GitHub issue. Offline tests use synthetic fixtures; live contract and browser verification are opt-in. As of v0.2 the snapshot stays schema v4 with additive capability/health fields, published JSON remains `schema_version: 1`, and immutable v1 JSON Schemas for `select.json`, `models.json` and `free-matrix.json` are generated from pydantic serialization-mode models and validated in CI before publish. Repository: `github.com/ogmodev/ogmo` (moved from `dbensmith/opencode-go-model-optimizer` on 2026-12-14, landed on main via PR #109; canonical published URLs are `https://ogmo.dev/ogmo/…`; the Python package, CLI name, and module path `opencode_go_model_optimizer` are unchanged).
 
 ## Constraints
 
@@ -83,6 +83,10 @@ The CLI ingests the OpenCode API and docs, models.dev metadata and Artificial An
 | Publish the status of every catalogue model | unselected and dropped models must be auditable, including those without AA ranking |
 | One all-plan `select` collection, with per-plan aliases | plans are data, not routes; one snapshot gives consistent provenance and adding a plan stays additive |
 | Keep the engine consumer-agnostic | consumers parse the published JSON contract |
+| Snapshot stays v4 for additive capability/health fields | old snapshots load unchanged and cross-milestone `diff` still works; a bump needs a migration, not a rejection |
+| Health filters fail open-but-labelled, capability gates fail closed | a status outage must never empty a tier, while an unproven capability must never be admitted |
+| Published schemas use pydantic serialization mode | validation mode falsely types the `"unlimited"` union as a number |
+| Free-matrix rows come from a typed builder, not workflow `jq` | sentinels (`"Error"`/`"None"`) are eliminated structurally and the shape is testable |
 | Classify post-deploy proofs as deferred at plan time | a verification step must be executable in its environment; truths observable only after merge/deploy are recorded as deferred standing-watch items, never as end-of-phase human gates |
 
 ## Evolution
@@ -103,4 +107,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-14 after starting milestone v0.2*
+*Last updated: 2026-12-22 after v0.2 milestone*
