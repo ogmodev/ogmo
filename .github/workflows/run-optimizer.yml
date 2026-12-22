@@ -355,7 +355,11 @@ jobs:
             --snapshot out/snapshot.json \
             --plan "$OPTIMIZER_PLAN" \
             --output out/free-matrix.json
-          jq -e -f scripts/free_matrix_contract.jq out/free-matrix.json > /dev/null
+          if ! jq -e -f scripts/free_matrix_contract.jq out/free-matrix.json > /dev/null; then
+            echo "::error::free-matrix.json violates the published contract (scripts/free_matrix_contract.jq)"
+            jq . out/free-matrix.json >&2 || true
+            exit 1
+          fi
 
           if [[ "$optimizer_status" -eq 0 ]]; then
             cp -a docs/. out/site/

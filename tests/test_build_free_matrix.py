@@ -215,6 +215,9 @@ def test_workflow_uses_builder() -> None:
     assert '--plan "$OPTIMIZER_PLAN"' in text
     assert "--output out/free-matrix.json" in text
     assert "jq -e -f scripts/free_matrix_contract.jq out/free-matrix.json" in text
+    # A gate failure must surface the offending artifact, not exit silently.
+    assert "::error::free-matrix.json violates the published contract" in text
+    assert "jq . out/free-matrix.json >&2" in text
     # Downstream consumers of the artifact stay unchanged.
     assert "--free-matrix-json out/free-matrix.json" in text
     assert "cp out/free-matrix.json out/site/free-matrix.json" in text
