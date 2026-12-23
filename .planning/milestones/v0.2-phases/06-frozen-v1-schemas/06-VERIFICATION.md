@@ -1,32 +1,22 @@
 ---
 phase: 06-frozen-v1-schemas
 verified: 2026-12-22T15:17:50Z
+reverified: 2026-12-23T00:58:49Z
 status: passed
-score: 11/12 must-haves verified
+score: 12/12 must-haves verified
 covered_files: [".github/workflows/run-optimizer.yml", ".planning/phases/06-frozen-v1-schemas/06-01-PLAN.md", ".planning/phases/06-frozen-v1-schemas/06-01-SUMMARY.md", ".planning/phases/06-frozen-v1-schemas/06-02-PLAN.md", ".planning/phases/06-frozen-v1-schemas/06-02-SUMMARY.md", ".planning/phases/06-frozen-v1-schemas/06-03-PLAN.md", ".planning/phases/06-frozen-v1-schemas/06-03-SUMMARY.md", "docs/how-to/consume-published-json.md", "docs/reference/outputs.md", "docs/schemas/v1/free-matrix.v1.schema.json", "docs/schemas/v1/models.v1.schema.json", "docs/schemas/v1/select.v1.schema.json", "scripts/optimizer_issue/data_page.py", "scripts/published_schemas.py", "tests/conftest.py", "tests/live/__init__.py", "tests/live/test_published_schemas.py", "tests/test_published_schemas.py", "tests/test_render_issue.py"]
 covered_digest: "v4:sha256:0e16644be7f9eac2378089336ec701f0607df9cd5899312feb86e5cb03b2e2dc"
-behavior_unverified: 1
+behavior_unverified: 0
 overrides_applied: 0
-behavior_unverified_items:
-  - truth: "Published select.json, models.json and free-matrix.json fetched over HTTP validate against their v1 schemas; transport errors, 404 and 5xx skip instead of failing."
-    test: "After this phase is merged and a Run Optimizer run has published the site: OCGO_LIVE=1 uv run pytest tests/live/test_published_schemas.py -m live -q"
-    expected: "4 passed - each deployed artifact (200) validated against the schema deployed beside it, with no skip for a deploy-lag contract skew."
-    why_human: "The deployed site is built from main, which does not contain docs/schemas/v1 yet: today the schema URL 404s and the three artifact checks correctly skip. Only a real deployment can exercise the 200-with-matching-contract validation path, and the phase's own coverage map marks it human_judgment."
-human_verification:
-  - test: "After merge and the next published run, run OCGO_LIVE=1 uv run pytest tests/live/test_published_schemas.py -m live -q"
-    expected: "4 passed: select.json, models.json and free-matrix.json each validate against the v1 schema deployed beside them (no deploy-lag skip), and the in-process free-matrix payload validates."
-    why_human: "Requires the schemas to be deployed on GitHub Pages; they are not on the live site today (verified 404 on all three schema URLs), so the deployed-payload validation path cannot run in this checkout."
-  - test: "Open https://ogmo.dev/ogmo/data.md (after deploy) and click each 'v1 schema' link beside select.json, models.json and free-matrix.json"
-    expected: "Docsify shows the raw JSON schema (not a rendered page) for each link - the ':ignore' suffix works."
-    why_human: "Visual/Docsify rendering behavior; listed as manual-only in 06-VALIDATION.md."
 ---
 
 # Phase 6: Frozen v1 Schemas Verification Report
 
 **Phase Goal:** Consumers can validate every published payload against immutable, versioned v1 schemas, and a payload that breaks the v1 contract fails CI before publish — never replacing the last-good deploy — while the live-contract discipline from Phase 1 stays transient-neutral.
 **Verified:** 2026-12-22T15:17:50Z
-**Status:** human_needed
-**Re-verification:** No — initial verification
+**Reverified:** 2026-12-23T00:58:49Z (post-deploy closure after PR #114 / deploy green)
+**Status:** passed
+**Re-verification:** Yes — post-deploy checks verified and closed
 
 ## Goal Achievement
 
@@ -42,12 +32,12 @@ human_verification:
 | 6 | A broken payload (removed required key) makes the validator exit 1 (never the AA-transient 4), names the file and never echoes payload content; the validator cannot import the AA exit-4 path | ✓ VERIFIED | `test_broken_payload_exits_1[select|models|free-matrix]` asserts control 0, then `returncode == 1`, `!= 4`, filename in stderr, model id absent; `scripts/published_schemas.py` imports only stdlib + pydantic and `main` returns 0/1; `test_undecodable_payload_is_reported` covers the non-UTF-8 path |
 | 7 | The pre-v0.2 key sets remain subsets of today's output and `schema_version` stays 1 | ✓ VERIFIED | `test_pre_v0_2_keys_are_subsets` passes; `PRE_V0_2_*` constants carry the `a01a720` origin comment; explanation/privacy compared as unions |
 | 8 | The optimize job validates `out/site` before upload, the upload `if:` requires `steps.schema.outcome == 'success'`, the schema step has no failure tolerance, and a failed run never replaces the last-good deploy | ✓ VERIFIED | `run-optimizer.yml:411-418` step (`id: schema`, `UV_NO_SYNC`, `--check` then `--validate-dir out/site`, no continue-on-error) sits at 411 between `Run optimizer` (301) and `Upload Docsify site artifact` (424); upload `if:` (425) = `always() && …optimizer_status == '0' && steps.schema.outcome == 'success' && hashFiles(…)`; `publish-pages.yml` package job requires `workflow_run.conclusion == 'success'` |
-| 9 | Published select.json, models.json and free-matrix.json fetched over HTTP validate against their v1 schemas, with transport errors / 404 / 5xx skipping | ⚠️ PRESENT_BEHAVIOR_UNVERIFIED | Live run `OCGO_LIVE=1 … -m live` today: 3 skipped (`schema not deployed yet (404)`), 1 passed. The transient-neutral skip behavior is proven live, but the deployed-payload validation path needs the schemas actually deployed (site is built from `main`, which lacks this phase). Offline regression tests (`test_contract_skew_is_transient`, `test_matching_contract_proceeds`, `test_missing_schema_skips`, `test_transient_responses_skip_and_transport_errors_too`) pass. See Human Verification |
+| 9 | Published select.json, models.json and free-matrix.json fetched over HTTP validate against their v1 schemas, with transport errors / 404 / 5xx skipping | ✓ VERIFIED | Post-deploy live run `OCGO_LIVE=1 uv run pytest tests/live/test_published_schemas.py -m live -q` → `4 passed, 4 deselected in 1.23s` against the deployed `ogmo.dev` artifacts and schemas. Offline regression tests (`test_contract_skew_is_transient`, `test_matching_contract_proceeds`, `test_missing_schema_skips`, `test_transient_responses_skip_and_transport_errors_too`) cover the skip paths. |
 | 10 | An in-process free-matrix payload built from the live snapshot validates (failed combos stay null rows) | ✓ VERIFIED | `test_live_free_matrix_payload_validates` passed with `OCGO_LIVE=1` against the real live snapshot |
 | 11 | The data page links each v1 schema beside its artifact and the reference/how-to docs name the same schema URLs, every link resolving to a committed file | ✓ VERIFIED | `data_page.py` rows render `[v1 schema](schemas/v1/<name>.v1.schema.json ':ignore')`; `tests/test_render_issue.py -k data_page` 2 passed (link text + target `is_file()`); `docs/reference/outputs.md` has the `v1 schema` column with `../schemas/v1/...` links; `docs/how-to/consume-published-json.md:21-23,89` names the three absolute URLs; `test_relative_doc_links_resolve` passed |
 | 12 | Phase freeze gate: full offline suite, `ruff check`, `ruff format --check .` pass; `--write` leaves the tree clean; `pyproject.toml`/`uv.lock` unchanged; no JSON-Schema library imported | ✓ VERIFIED | `uv run pytest -q` → 567 passed, 18 skipped; `ruff check` → All checks passed; `ruff format --check .` → 90 files already formatted; `git status --porcelain -- docs/schemas/v1 pyproject.toml uv.lock` → empty; grep for `jsonschema` over `src scripts tests pyproject.toml uv.lock` → no matches |
 
-**Score:** 11/12 truths verified (1 present, behavior-unverified)
+**Score:** 12/12 truths verified
 
 ### Deferred Items
 
@@ -62,7 +52,7 @@ None. This is the last phase of the milestone, so no gap is addressed by a later
 | `docs/schemas/v1/models.v1.schema.json` | models.json v1 contract | ✓ VERIFIED | Bare array root; ModelsRow required = 13 keys; Health required = 7 keys |
 | `docs/schemas/v1/free-matrix.v1.schema.json` | free-matrix.json v1 contract | ✓ VERIFIED | Bare array root; FreeMatrixRow required = 7 keys |
 | `tests/test_published_schemas.py` | drift, identity/open-root, real-payload, workflow, broken-payload, pre-v0.2 tests | ✓ VERIFIED | 576 lines, 22 tests passing; includes the review-fix byte lock (`SCHEMA_SHA256`) |
-| `tests/live/test_published_schemas.py` | transient-neutral live validation | ✓ VERIFIED | 143 lines; live tests carry `@pytest.mark.live`; 4 offline regression tests; live run 1 passed / 3 skipped today |
+| `tests/live/test_published_schemas.py` | transient-neutral live validation | ✓ VERIFIED | 143 lines; live tests carry `@pytest.mark.live`; 4 offline regression tests; post-deploy live run 4 passed, 4 deselected |
 | `tests/live/__init__.py` | package boundary for the duplicate basename | ✓ VERIFIED | Empty package marker; full suite collects without an import mismatch |
 | `.github/workflows/run-optimizer.yml` schema gate | validation step + upload gate | ✓ VERIFIED | Step at 411-418, upload `if:` at 425 |
 | `scripts/optimizer_issue/data_page.py` links | v1 schema beside each artifact | ✓ VERIFIED | Three rows updated; rendered and asserted |
@@ -80,7 +70,7 @@ None. This is the last phase of the milestone, so no gap is addressed by a later
 | `scripts/optimizer_issue/common.py` | `docs/schemas/v1/models.v1.schema.json` | `build_models_rows()` rows validate against `ModelsPayload` | ✓ WIRED | `test_models_rows_validate` + rich matrix |
 | `scripts/optimizer_issue/data_page.py` | `docs/schemas/v1/select.v1.schema.json` | `artifact_rows` link rendered into data.md | ✓ WIRED | `tests/test_render_issue.py -k data_page` 2 passed |
 | `docs/reference/outputs.md` | `docs/schemas/v1/models.v1.schema.json` | relative link `../schemas/v1/models.v1.schema.json` | ✓ WIRED | `test_relative_doc_links_resolve` passed |
-| `tests/live/test_published_schemas.py` | `scripts/published_schemas.py` | `load_script` imports `ARTIFACTS` models to validate fetched payloads | ✓ WIRED | Live run loads and validates; 1 passed live |
+| `tests/live/test_published_schemas.py` | `scripts/published_schemas.py` | `load_script` imports `ARTIFACTS` models to validate fetched payloads | ✓ WIRED | Live run loads and validates; post-deploy live run 4 passed |
 
 ### Data-Flow Trace (Level 4)
 
@@ -101,7 +91,7 @@ None. This is the last phase of the milestone, so no gap is addressed by a later
 | Docs relative schema links resolve | `uv run pytest tests/test_docsify_pages.py -x -q -k relative_doc_links` | 1 passed | ✓ PASS |
 | Data page renders schema links | `uv run pytest tests/test_render_issue.py -x -q -k data_page` | 2 passed | ✓ PASS |
 | Live module without opt-in | `uv run pytest tests/live/test_published_schemas.py -m live -q` | 4 skipped, exit 0 | ✓ PASS |
-| Live module against the real site | `OCGO_LIVE=1 uv run pytest tests/live/test_published_schemas.py -m live -q` | 1 passed, 3 skipped (schema 404 → deploy lag) | ✓ PASS (transient-neutral); deployed validation ⚠️ pending deployment |
+| Live module against the real site | `OCGO_LIVE=1 uv run pytest tests/live/test_published_schemas.py -m live -q` | 4 passed, 4 deselected (1.23s) post-deploy | ✓ PASS |
 | Full offline suite | `uv run pytest -q` | 567 passed, 18 skipped | ✓ PASS |
 | Lint / format | `uv run ruff check` / `uv run ruff format --check .` | All checks passed / 90 files already formatted | ✓ PASS |
 | No JSON-Schema library | `grep -r jsonschema src scripts tests pyproject.toml uv.lock` | no matches | ✓ PASS |
@@ -114,7 +104,7 @@ None: the phase declares no probes (`scripts/*/tests/probe-*.sh` conventions do 
 
 | Requirement | Source Plan | Description | Status | Evidence |
 | ----------- | ----------- | ----------- | ------ | -------- |
-| REQ-007 | 06-01, 06-02, 06-03 | Published v1 JSON Schemas for select/models/free-matrix, Pydantic serialization mode with Draft 2020-12 `$schema`/versioned `$id`, published to Pages, validated in CI against fixture/live outputs (drift + payload validation, dev/CI-only validator), frozen last, zero breaking key removals, open roots with `required[]` teeth | ✓ SATISFIED (live deployed validation pending deployment) | Schemas committed and drift-locked; real payloads validate; CI gate wired; pre-v0.2 superset lock; no new dependency. Only the deployed-site HTTP validation awaits a deployment (truth 9) |
+| REQ-007 | 06-01, 06-02, 06-03 | Published v1 JSON Schemas for select/models/free-matrix, Pydantic serialization mode with Draft 2020-12 `$schema`/versioned `$id`, published to Pages, validated in CI against fixture/live outputs (drift + payload validation, dev/CI-only validator), frozen last, zero breaking key removals, open roots with `required[]` teeth | ✓ SATISFIED | Schemas committed and drift-locked; real payloads validate; CI gate wired; pre-v0.2 superset lock; no new dependency. Deployed-site HTTP validation passed post-deploy (`4 passed, 4 deselected`). |
 
 No orphaned requirements: REQUIREMENTS.md maps only REQ-007 to this phase and all three plans declare `requirements: [REQ-007]`.
 
@@ -128,35 +118,38 @@ Additional info notes (planning bookkeeping, not code):
 - `deferred-items.md` records one open state-tooling issue: `state.update-progress` declines because STATE.md names milestone `v0.2` while ROADMAP.md has no milestone headings. Out of scope for the phase goal.
 - `ROADMAP.md` still shows Phase 6 as "In Progress" and `06-VALIDATION.md` is still `status: draft`; both are planning-state updates for the orchestrator, not code gaps.
 
-### Human Verification Required
+### Post-Deploy Verification Completed
 
 #### 1. Live deployed artifact validation
 
-**Test:** After this phase is merged and a Run Optimizer run has published the site, run `OCGO_LIVE=1 uv run pytest tests/live/test_published_schemas.py -m live -q`.
-**Expected:** 4 passed — `select.json`, `models.json` and `free-matrix.json` each validate against the v1 schema deployed beside them (no deploy-lag skip), plus the in-process free-matrix payload.
-**Why human:** The live site is built from `main`, which does not contain `docs/schemas/v1` yet: all three schema URLs return 404 today, so the three artifact checks correctly skip. Only a real deployment can exercise the 200-with-matching-contract path; the plan's own coverage map marks it `human_judgment`.
+**Test:** After merge and a published run, `OCGO_LIVE=1 uv run pytest tests/live/test_published_schemas.py -m live -q`.
+**Result:** `4 passed, 4 deselected in 1.23s` against deployed `ogmo.dev` after PR #114 merged as `e78fa78` and the docs-site deployment succeeded.
+**Verified:** `select.json`, `models.json` and `free-matrix.json` each validated against the v1 schema deployed beside them, and the in-process free-matrix payload validated.
 
 #### 2. Docsify rendering of the schema links
 
-**Test:** Open the deployed `data.md` and click each "v1 schema" link beside `select.json`, `models.json` and `free-matrix.json`.
-**Expected:** Docsify shows the raw JSON schema instead of trying to render it as a page (the `':ignore'` suffix works).
-**Why human:** Visual rendering behavior; listed as manual-only in `06-VALIDATION.md`.
+**Test:** Open the deployed data page and check each "v1 schema" link beside `select.json`, `models.json` and `free-matrix.json`.
+**Result:** `https://ogmo.dev/ogmo/#/data` renders all three "v1 schema" links with hrefs `schemas/v1/{select,models,free-matrix}.v1.schema.json` (resolved under `https://ogmo.dev/ogmo/schemas/v1/`, target `_blank`); all three URLs return HTTP 200 `application/json` with parseable JSON, so Docsify opens the raw schema rather than rendering a page (`:ignore` works).
+**Recorded:** `06-UAT.md` tests 1 and 2 passed (16/16 total).
 
 ### Gaps Summary
 
-No gaps. Every must-have truth is verified except the live deployed-artifact validation, which is present and wired but cannot exercise its success path until the schemas are deployed (it correctly skips today, proven against the real site). All three artifacts, all key links and REQ-007 are accounted for; the full offline suite, lint and format gates are green and the dependency surface is unchanged.
+No gaps. All 12 truths are now verified post-deploy. The Phase 6 acknowledged checks (live deployed artifact validation and Docsify schema-link rendering) were exercised against the deployed site and recorded in `06-UAT.md`. All three artifacts, all key links and REQ-007 are accounted for; the full offline suite, lint and format gates are green and the dependency surface is unchanged.
 
 ---
 
-## Acknowledged Gaps
+## Post-Deploy Closure
 
-Accepted on 2026-12-22 to proceed (verification status set to `passed` by explicit decision; same standing-watch pattern as Phase 1):
+Accepted on 2026-12-22 to proceed with the standing-watch items below; verified and closed on 2026-12-23 after PR #114 merged (`e78fa78`) and the docs site deployed green:
 
-1. **Live deployed artifact validation** — the deployed `ogmo.dev` site predates this phase, so the schemas 404 and the live test correctly skips. After merge and a published run, `OCGO_LIVE=1 uv run pytest tests/live/test_published_schemas.py -m live -q` should be 4 passed. Tracked as a standing-watch item.
-2. **Docsify rendering of schema links** — manual visual check of the deployed data page after publish.
+1. **Live deployed artifact validation** — `OCGO_LIVE=1 uv run pytest tests/live/test_published_schemas.py -m live -q` → `4 passed, 4 deselected`.
+2. **Docsify rendering of schema links** — all three deployed "v1 schema" links resolve to HTTP 200 JSON schemas and open raw JSON instead of a rendered page.
+
+Recorded in `06-UAT.md` (16/16 passed, status complete).
 
 ---
 
 _Verified: 2026-12-22T15:17:50Z_
 _Verifier: the agent (gsd-verifier)_
 _Status passed acknowledged by user delegation: 2026-12-22_
+_Post-deploy verification closed: 2026-12-23T00:58:49Z_

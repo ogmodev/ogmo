@@ -48,11 +48,11 @@ created: "2026-12-22"
 | W0-workflow | 06-0x | 0 | REQ-007 | T-06-03 | Upload gate wired to the schema step outcome | unit (workflow text) | `uv run pytest tests/test_published_schemas.py -k workflow -x` | ✅ | ✅ green |
 | W0-prev02 | 06-0x | 0 | REQ-007 | T-06-01 | Pre-v0.2 key sets are subsets of today's payloads; `schema_version == 1` | unit | `uv run pytest tests/test_published_schemas.py -k pre_v0_2 -x` | ✅ | ✅ green |
 | W0-deps | 06-0x | 0 | REQ-007 | T-06-05 | No new runtime dependency | unit (existing) | `uv run pytest tests/test_baseline_golden.py::test_runtime_dependencies_lock -x` | ✅ exists | ✅ green |
-| W0-live | 06-0x | 0 | REQ-007 | T-06-04 | Published artifacts validate (transient-neutral) | live | `OCGO_LIVE=1 uv run pytest tests/live/test_published_schemas.py -m live` | ✅ | ⚠️ env-gated |
+| W0-live | 06-0x | 0 | REQ-007 | T-06-04 | Published artifacts validate (transient-neutral) | live | `OCGO_LIVE=1 uv run pytest tests/live/test_published_schemas.py -m live` | ✅ | ✅ green (post-deploy 4 passed) |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
-**W0-live note:** the module exists and is transient-neutral by construction. Without `OCGO_LIVE` it reports 4 skipped (exit 0). Against the real site today it is `1 passed, 3 skipped`: `docs/schemas/v1` is not yet deployed to `ogmo.dev` (the site is built from `main`), so each artifact check skips on the 404 schema probe instead of failing. The offline probe regressions (`test_contract_skew_is_transient`, `test_matching_contract_proceeds`, `test_missing_schema_skips`, `test_transient_responses_skip_and_transport_errors_too`) pass, so the skip/fail classification is proven; the 200-with-matching-contract path is a standing-watch item for after merge and the next published run.
+**W0-live note:** the module exists and is transient-neutral by construction. Without `OCGO_LIVE` it reports 4 skipped (exit 0). After PR #114 merged and the docs site deployed green on `e78fa78`, `OCGO_LIVE=1 uv run pytest tests/live/test_published_schemas.py -m live -q` → `4 passed, 4 deselected`: all three deployed artifacts validated against the deployed v1 schemas and the in-process free-matrix payload passed. Before deploy it was `1 passed, 3 skipped` on the schema 404; the offline probe regressions (`test_contract_skew_is_transient`, `test_matching_contract_proceeds`, `test_missing_schema_skips`, `test_transient_responses_skip_and_transport_errors_too`) cover the skip/fail classification.
 
 ---
 
@@ -72,8 +72,8 @@ created: "2026-12-22"
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| Docsify rendering of schema links | REQ-007 | Visual review | Inspect the data page after deploy |
-| Live deployed artifact validation (200 path) | REQ-007 | The schemas are not on `ogmo.dev` until this phase is merged and published; today the live check correctly skips on the 404 schema probe | After merge and a published run: `OCGO_LIVE=1 uv run pytest tests/live/test_published_schemas.py -m live -q` → expected 4 passed |
+| Docsify rendering of schema links | REQ-007 | Visual review | Completed 2026-12-23: deployed `https://ogmo.dev/ogmo/#/data` renders all three "v1 schema" links; each resolves to `https://ogmo.dev/ogmo/schemas/v1/<name>.v1.schema.json` and returns HTTP 200 `application/json` parseable JSON |
+| Live deployed artifact validation (200 path) | REQ-007 | The schemas were not on `ogmo.dev` until this phase merged and published; pre-deploy the live check skipped on the 404 schema probe | Completed 2026-12-23 after deploy: `OCGO_LIVE=1 uv run pytest tests/live/test_published_schemas.py -m live -q` → `4 passed, 4 deselected` |
 
 *All other phase behaviors have automated verification.*
 
@@ -101,3 +101,5 @@ Reconciled 2026-12-22 against the executed phase (06-01/02/03 SUMMARY + VERIFICA
 | 10 | 9 | 1 (W0-live) | 0 |
 
 Evidence: `uv run pytest tests/test_published_schemas.py -q` → 22 passed; `uv run python scripts/published_schemas.py --check` → exit 0; full offline suite → 572 passed, 18 skipped.
+
+Post-deploy closure (2026-12-23): the environment-gated live validation and both manual-only checks completed against the deployed site; recorded in `06-UAT.md` tests 1–2 (16/16 passed).
