@@ -137,7 +137,7 @@ def render_data_markdown(
         ],
         [
             "Artificial Analysis",
-            "IQ, engineering capability, output speed",
+            "Intelligence Index, Engineering Index, output speed (Capability Indexes stored as metadata)",
             "Only when benchmarks are available; always attributed",
         ],
     ]

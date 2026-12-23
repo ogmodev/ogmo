@@ -21,6 +21,7 @@ from opencode_go_model_optimizer.cli_parser import (
 )
 from opencode_go_model_optimizer.cli_parser import _split_prefer_item, parse_args
 from opencode_go_model_optimizer.engine.criteria import (
+    DEFAULT_MAX_BURN,
     SelectionCriteria,
     active_health_gates,
     capability_reasons,
@@ -276,6 +277,15 @@ def _parse_preferred_tiers(prefer_list: list[str] | None) -> dict[str, str]:
 
 def _criteria_from_args(args: argparse.Namespace) -> SelectionCriteria:
     """Build Pareto selection criteria from parsed select/rank arguments."""
+    if getattr(args, "no_max_burn", False):
+        max_burn: float | None = None
+        strict_max_burn = False
+    elif args.max_burn is not None:
+        max_burn = args.max_burn
+        strict_max_burn = True
+    else:
+        max_burn = DEFAULT_MAX_BURN
+        strict_max_burn = False
     return SelectionCriteria(
         top_n=getattr(args, "top_n", None) or 1,
         preferred_tiers=_parse_preferred_tiers(getattr(args, "prefer", None)),
@@ -293,7 +303,9 @@ def _criteria_from_args(args: argparse.Namespace) -> SelectionCriteria:
         min_context=args.min_context,
         min_output=args.min_output,
         max_output_cost=args.max_output_cost,
-        max_burn=args.max_burn,
+        max_burn=max_burn,
+        strict_max_burn=strict_max_burn,
+        min_speed=getattr(args, "min_speed", None),
         profile=args.profile,
         weights=args.weights,
         price_basis=args.price_basis,

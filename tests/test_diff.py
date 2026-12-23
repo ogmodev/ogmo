@@ -329,3 +329,39 @@ def test_diff_ignores_health_only_changes(tmp_path):
     assert new_loaded.metadata.health["steady-model"].state == "outage"
     assert new_loaded.metadata.status_source == "live"
     assert new_loaded.metadata.status_stale is True
+
+
+def test_diff_snapshots_uses_blended_price_basis():
+    from opencode_go_model_optimizer.ingest.models import PriceMultiplier
+
+    mult = PriceMultiplier(factor=10.0)
+    old_a = make_model(
+        "a",
+        input=1.0,
+        output=1.0,
+        plan_allowances={"go": 100.0},
+        aa_iq=50.0,
+        request_estimates={
+            "go": attach_general_mix_estimates(
+                [make_model("x", input=1.0, output=1.0, plan_allowances={"go": 100.0})]
+            )[0].request_estimates["go"]
+        },
+    )
+    old_b = make_model(
+        "b",
+        input=1.0,
+        output=1.0,
+        plan_allowances={"go": 100.0},
+        aa_iq=48.0,
+        request_estimates={"go": old_a.request_estimates["go"]},
+    )
+    # In the new snapshot, "a" gets a 10x blended multiplier, pushing its burn far above "b".
+    new_a = old_a.model_copy(update={"multipliers": [mult]})
+    new_b = old_b.model_copy()
+
+    diff = diff_snapshots(
+        _snapshot("2026-01-01T00:00:00Z", [old_a, old_b]),
+        _snapshot("2026-02-01T00:00:00Z", [new_a, new_b]),
+        plan="go",
+    )
+    assert diff.tier_changes["heavy"] == {"old": "opencode-go/a", "new": "opencode-go/b"}

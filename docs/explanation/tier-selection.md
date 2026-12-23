@@ -16,7 +16,7 @@ flowchart TD
     C --> D["Keep the Pareto frontier"]
     D --> E["heavy: top value at 90%+ of best quality"]
     D --> F["balanced: top value at 60%+ of best quality"]
-    D --> G["light: lowest burn on the frontier"]
+    D --> G["light: lowest burn at 40%+ of best quality"]
     B --> H["free: newest eligible zero-price model"]
 ```
 
@@ -49,7 +49,12 @@ The filtered pool is the same for paid and free tiers. A model must pass:
 - privacy and region rules
 - `--min-context` and `--min-output`
 - `--max-output-cost` (zero-cost models are exempt)
-- `--max-burn`
+- `--max-burn` (defaults to `50%` per 1,000 turns; pass `--no-max-burn` to disable)
+- `--min-speed` (explicit throughput floor across all models; `fast` defaults to `150 tok/s` for paid tiers)
+
+If the built-in `fast` speed floor or default `50%` burn cap eliminates every benchmarked model,
+the default is relaxed gracefully rather than failing. Explicit `--max-burn` / `--min-speed`
+overrides stay strict and raise `NoEligibleModelsError` (exit `1`) when nothing survives.
 
 Privacy defaults block Global-region models and endpoints that train. `--require-zdr` and
 `--max-retention-days` fail closed when retention is unknown. See
@@ -57,21 +62,18 @@ Privacy defaults block Global-region models and endpoints that train. `--require
 
 ## 3. Compute quality
 
-Quality is the active profile's Artificial Analysis category rating:
+Quality is the active profile's required Artificial Analysis headline index, with no cross-index
+or category fallback:
 
-| Profile | AA category | Speed scaling |
+| Profile | Required AA index | Speed floor |
 | --- | --- | --- |
-| `general` | Intelligence Index | No |
-| `engineering` | Engineering Index | No |
-| `fast` | Intelligence Index | Yes |
+| `general` | Intelligence Index | none |
+| `engineering` | Engineering Index | none |
+| `fast` | Intelligence Index (raw, unscaled) | `>= 150 tok/s` (measured speed required; relaxed if none match) |
 
-```text
-quality *= 0.85 + 0.15 * min(2.0, speed_tps / 100)   # fast only
-```
-
-A missing category falls back to any published AA score (intelligence first, then
-engineering, then the remaining Capability Indexes, which are collected on every model).
-`--weights` overrides the category rating with an intelligence/engineering blend.
+Models missing the required index are excluded from Pareto paid tiers for that profile (extra
+capability indexes stored in `aa_categories` remain passive snapshot metadata only).
+`--weights IQ,ENG` requires both headline indexes and blends them directly.
 
 ## 4. Compute quota burn
 
@@ -95,8 +97,9 @@ The optimizer compares quality and burn for every benchmarked model, paid or fre
 
 - Model A **dominates** model B when A has at least as much quality and no more burn, with at
   least one strict improvement.
-- Dominated models are removed. Every remaining frontier model has Bidirectional Pareto
-  Efficiency (BPE) `1.000`.
+- Dominated models are removed. Non-finite burn models (missing request estimates) never sit
+  on the frontier (`is_pareto = False`, `bpe = 0.0`). Every remaining frontier model has
+  Bidirectional Pareto Efficiency (BPE) `1.000`.
 - BPE combines burn efficiency against models with at least as much quality and quality
   efficiency against models with no more burn. It is a compact frontier score, not the tier
   selection metric.
@@ -106,13 +109,29 @@ command fails instead of using a different ranking method.
 
 ## 6. Pick the tier winners
 
-Let `best` be the highest quality on the frontier. The tier rankings are:
+Before setting quality bands, the selector walks the Pareto frontier in ascending burn order to
+build the **practical frontier** with two symmetric value guardrails:
+
+1. **Top diminishing-returns cap:** Starting at the lowest-burn frontier model, each higher-quality
+   step is admitted only if its marginal burn per `+1%` relative quality gain is at most `2.0`
+   (`(burn - anchor_burn) / ((q - anchor_q) / anchor_q * 100) <= 2.0`).
+2. **Bottom value-upgrade floor:** Walking upward from the cheapest accepted model, a model is
+   stepped past if any higher-quality model on the accepted frontier delivers at least `+10%`
+   relative quality gain for at most `0.05` extra burn per `+1%` quality. This stops weak free or
+   ultra-cheap models from beating substantially stronger near-free models on price alone across
+   both `balanced` and `light` (while leaving the `free` tier unaffected and keeping `LIGHT_QUALITY_RATIO = 0.4`
+   as the backstop).
+
+Exact `(quality, burn)` ties are kept for deterministic tie-breaking (and skipped together if
+upgraded past), and `is_pareto` / `bpe` in `rank` remain mathematically pure.
+
+Let `best` be the highest quality on the practical frontier. The tier rankings are:
 
 | Tier | Ranking rule |
 | --- | --- |
-| `heavy` | Highest `quality / burn` among frontier models with quality at least 90% of `best` |
-| `balanced` | Highest `quality / burn` among frontier models with quality at least 60% of `best` |
-| `light` | Lowest burn among frontier models with quality at least 40% of `best`, then highest quality, BPE and speed |
+| `heavy` | Highest `quality / burn` among practical-frontier models with quality at least 90% of `best` |
+| `balanced` | Highest `quality / burn` among practical-frontier models with quality at least 60% of `best` |
+| `light` | Lowest burn among practical-frontier models with quality at least 40% of `best`, then highest quality, BPE and speed |
 
 The quality bands are inclusive. If a band is empty, that tier's pool falls back to the full
 frontier. Value is `quality / burn`; a zero-burn model with quality has infinite value, so it

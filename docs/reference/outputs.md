@@ -100,7 +100,8 @@ Example single-plan payload:
     "min_context": 0,
     "min_output": 0,
     "max_output_cost": null,
-    "max_burn": null,
+    "max_burn": 50.0,
+    "min_speed": null,
     "skip": [],
     "prefer": {},
     "weights": null,
@@ -141,7 +142,7 @@ resolved, so a consumer can compare runs without knowing the CLI defaults.
 | `max_retention_days`, `require_zdr` | Retention filters |
 | `require_vision`, `require_tools`, `require_reasoning` | Capability gates; a model with `false`, `null` or missing capability is excluded when set |
 | `exclude_outage`, `exclude_degraded` | Health gates; unknown or missing health passes, only known outage states (`outage`, `major_outage`, `partial_outage`, plus `degraded` for `exclude_degraded`, matched case-insensitively) are excluded |
-| `min_context`, `min_output`, `max_output_cost`, `max_burn` | User limits |
+| `min_context`, `min_output`, `max_output_cost`, `max_burn`, `min_speed` | User limits (`max_burn` defaults to `50.0`; `min_speed` is `null` unless overridden) |
 | `skip` | Sorted skipped model IDs |
 | `prefer` | Tier-to-model pins |
 | `weights` | Explicit override, or `null` |
@@ -159,6 +160,7 @@ plan. Keyed by tier. Each entry includes:
 | `output_cost_per_1m` | Output price in USD per 1M tokens |
 | `turn_cost_usd` | Estimated cost of one console-profile request (allowance / estimated requests), or `null` without an estimate |
 | `quota_burn_pct` | Percentage of the monthly allowance per 1,000 turns |
+| `effective_quality` | Score on the active profile's required AA index (or blend under `--weights`) |
 | `aa_iq`, `aa_engineering`, `speed_tps` | Artificial Analysis metrics, when available |
 | `bpe` | Bidirectional Pareto Efficiency; `1.000` for frontier models |
 | `is_pareto` | Whether the model is on the frontier |

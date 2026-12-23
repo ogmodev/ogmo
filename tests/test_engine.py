@@ -15,6 +15,8 @@ from opencode_go_model_optimizer.engine import (
     model_burn,
 )
 from opencode_go_model_optimizer.engine.criteria import (
+    DEFAULT_FAST_MIN_SPEED,
+    DEFAULT_MAX_BURN,
     SelectionCriteria,
     capability_reasons,
     exclusion_reasons,
@@ -30,8 +32,13 @@ from opencode_go_model_optimizer.engine.pareto import (
     evaluate_pareto,
 )
 from opencode_go_model_optimizer.engine.tiers import (
+    BOTTOM_UPGRADE_MAX_BURN_PER_PCT_QUALITY,
+    MAX_MARGINAL_BURN_PER_PCT_QUALITY,
+    MIN_BOTTOM_UPGRADE_QUALITY_GAIN_PCT,
     BenchmarksUnavailableError,
     CapabilityGateError,
+    NoEligibleModelsError,
+    practical_frontier_indices,
     rank_catalog,
     select_tiers,
 )
@@ -59,6 +66,7 @@ from tests.factories import (
     descending_aa,
     make_frontier_model,
     make_model,
+    request_estimate,
 )
 
 
@@ -378,6 +386,9 @@ def test_capability_gate_no_flag_excludes_nothing():
         structured_output=None,
     )
     plain = make_model("plain", aa_iq=80.0, output=1.0, monthly_allowance=50.0)
+    all_none.request_estimates = {"go": request_estimate(5000)}
+    plain.request_estimates = {"go": request_estimate(5000)}
+    apply_plan([all_none, plain], "go")
     criteria = SelectionCriteria()
 
     assert capability_reasons(all_none, criteria) == []
@@ -397,6 +408,9 @@ def test_health_gate_outage_reason():
     healthy = make_model("healthy", aa_iq=60.0, output=1.0, monthly_allowance=50.0)
     healthy.health = ModelHealth(state="operational")
     unmonitored = make_model("unmonitored", aa_iq=50.0, output=1.0, monthly_allowance=50.0)
+    for m in (outage, healthy, unmonitored):
+        m.request_estimates = {"go": request_estimate(5000)}
+    apply_plan([outage, healthy, unmonitored], "go")
 
     criteria = SelectionCriteria(exclude_outage=True)
     assert health_reasons(outage, criteria) == [reason]
@@ -441,7 +455,14 @@ _HEALTH_FLAG_COMBOS = [
     ],
 )
 def test_health_gate_reason_matrix(state, flags):
-    model = make_model("subject", aa_iq=80.0, output=1.0, monthly_allowance=50.0)
+    model = make_model(
+        "subject",
+        aa_iq=80.0,
+        output=1.0,
+        plan_allowances={"go": 50.0},
+        request_estimates={"go": request_estimate(5000)},
+    )
+    apply_plan([model], "go")
     if state is not None:
         model.health = ModelHealth(state=state)
     criteria = SelectionCriteria(**dict.fromkeys(flags, True))
@@ -682,7 +703,7 @@ def test_pareto_evaluation():
     assert len(evaluated) == len(models)
 
     by_id = {m.id: m for m in evaluated}
-    assert all(m.effective_quality is not None for m in evaluated)
+    assert all((m.effective_quality is not None) == (m.aa_iq is not None) for m in evaluated)
     assert by_id["india-4"].effective_quality == effective_quality(alpha)
     assert by_id["alpha-flash"].effective_quality == effective_quality(beta)
     assert by_id["india-4"].composite_burn_pct is not None
@@ -795,27 +816,37 @@ def test_effective_quality():
     # Explicit weights keep the legacy intelligence/coding blend
     assert abs(effective_quality(m_both, weights=(0.7, 0.3)) - (0.7 * 80.0 + 0.3 * 90.0)) < 1e-9
 
-    # Only IQ present: engineering falls back to intelligence
+    # Only IQ present: engineering and weights require their own index(es) (no fallback)
     m_iq = make_model("m2", aa_iq=75.0)
     assert effective_quality(m_iq) == 75.0
-    assert effective_quality(m_iq, profile="engineering") == 75.0
+    assert effective_quality(m_iq, profile="engineering") is None
+    assert effective_quality(m_iq, weights=(0.5, 0.5)) is None
+    assert has_benchmark_data(m_iq, profile="general") is True
+    assert has_benchmark_data(m_iq, profile="engineering") is False
+    assert has_benchmark_data(m_iq, weights=(0.5, 0.5)) is False
 
-    # Only coding present: general falls back to engineering
+    # Only coding present: general and weights require their own index(es) (no fallback)
     m_coding = make_model("m3", aa_engineering=85.0)
-    assert effective_quality(m_coding) == 85.0
+    assert effective_quality(m_coding) is None
     assert effective_quality(m_coding, profile="engineering") == 85.0
+    assert has_benchmark_data(m_coding, profile="general") is False
+    assert has_benchmark_data(m_coding, profile="engineering") is True
 
     # Neither present
     m_none = make_model("m4")
-    assert effective_quality(m_none) == 0.0
+    assert effective_quality(m_none) is None
 
 
-def test_effective_quality_category_fallback():
-    # Only a non-headline capability score: still benchmarked, used as quality
-    m = make_model("cat-only", aa_categories={"legal": 66.0})
-    assert has_benchmark_data(m) is True
-    assert effective_quality(m) == 66.0
-    assert effective_quality(m, profile="engineering") == 66.0
+def test_category_only_model_is_not_benchmarked():
+    # Non-headline capability category scores are passive metadata only.
+    m = make_model("cat-only", aa_categories={"healthcare_and_medical": 50.0, "legal": 66.0})
+    assert has_benchmark_data(m) is False
+    assert has_benchmark_data(m, profile="engineering") is False
+    assert has_benchmark_data(m, profile="fast") is False
+    assert has_benchmark_data(m, weights=(0.5, 0.5)) is False
+    assert effective_quality(m) is None
+    assert effective_quality(m, profile="engineering") is None
+    assert effective_quality(m, profile="fast") is None
 
 
 def test_evaluate_pareto_edge_cases():
@@ -827,7 +858,7 @@ def test_evaluate_pareto_edge_cases():
     ]
     res = evaluate_pareto(unbenchmarked)
     assert [m.id for m in res] == [m.id for m in unbenchmarked]
-    assert [m.effective_quality for m in res] == [80.0, 80.0, 0.0]
+    assert [m.effective_quality for m in res] == [80.0, 80.0, None]
     assert all(m.bpe is None for m in res)
 
     # Zero-cost models with AA data are benchmarked too: the higher quality wins at burn 0
@@ -857,9 +888,13 @@ def test_evaluate_pareto_edge_cases():
     models = [mA, mB, mC, m_coding]
     rA, _, rC, r_coding = evaluate_pareto(models)
     assert rA.composite_burn_pct == float("inf")
-    assert rA.bpe is not None
-    assert rC.bpe is not None
-    assert r_coding.bpe is not None
+    assert rA.bpe == 0.0
+    assert rA.is_pareto is False
+    assert rC.bpe == 0.0
+    assert rC.is_pareto is False
+    # Engineering-only model is excluded from the general Intelligence Index frontier.
+    assert r_coding.bpe is None
+    assert r_coding.is_pareto is None
 
     # Test extreme burn (inf/nan) and nan guards for burn_eff and qual_eff
     mD = make_model("mD", aa_iq=70.0, monthly_allowance=50.0, input=1.0, output=2.0)
@@ -870,7 +905,9 @@ def test_evaluate_pareto_edge_cases():
     ):
         rD, rE = evaluate_pareto([mD, mE])
         assert rD.bpe == 0.0
+        assert rD.is_pareto is False
         assert rE.bpe == 0.0
+        assert rE.is_pareto is False
 
     # Test math.isnan(burn_eff) and math.isnan(qual_eff) fallback to 0.0
     mF = make_model("mF", aa_iq=70.0, monthly_allowance=50.0, input=1.0, output=2.0)
@@ -890,10 +927,10 @@ def test_allocate_tiers_pareto_comprehensive():
     assert tiers_pref["heavy"] == "opencode-go/alpha-flash"
 
     # 2. Multiple frontier models exercise the heavy and balanced quality bands.
-    m1 = make_model("f-heavy", aa_iq=90.0, monthly_allowance=100.0, output=10.0)
+    m1 = make_model("f-heavy", aa_iq=90.0, monthly_allowance=100.0, output=20.0)
     m2 = make_model("f-bal", aa_iq=60.0, monthly_allowance=100.0, output=5.0)
     m3 = make_model("f-light", aa_iq=30.0, monthly_allowance=100.0, output=2.0)
-    m4 = make_model("sub-heavy", aa_iq=85.0, monthly_allowance=100.0, output=20.0)
+    m4 = make_model("sub-heavy", aa_iq=85.0, monthly_allowance=100.0, output=30.0)
     m5 = make_model("sub-bal", aa_iq=55.0, monthly_allowance=100.0, output=15.0)
     m6 = make_model("sub-light", aa_iq=25.0, monthly_allowance=100.0, output=5.0)
     m_free = make_model("free-1")
@@ -972,7 +1009,8 @@ def test_tier_rankings_pareto_burn_speed_and_recency_order():
 
     assert [m.id for m in heavy.tier_rankings["heavy"]] == ["pareto"]
     assert heavy.primary["heavy"] == "opencode-go/pareto"
-    assert [m.id for m in balanced.tier_rankings["balanced"]] == ["lower-burn", "higher-burn"]
+    # Higher burn at identical quality is pruned by practical_frontier.
+    assert [m.id for m in balanced.tier_rankings["balanced"]] == ["lower-burn"]
     assert [m.id for m in light_speed.tier_rankings["light"]] == ["faster", "slower"]
     assert [m.id for m in light_recency.tier_rankings["light"]] == ["newer", "older"]
 
@@ -1000,15 +1038,18 @@ def test_rank_catalog_annotates_tiers_and_skips():
     assert set(selection) == {"heavy", "balanced", "light", "free"}
     assert all(selection.values())
 
-    ranked_skipped = _rank(models, skip_models={"india-4"})
+    ranked_skipped = _rank(models, skip_models={"india-4"}, max_burn=None)
     assert all(m.id != "india-4" for m in ranked_skipped)
     assert all(m.rank is not None for m in ranked_skipped)
     assert [m.rank for m in ranked_skipped] == list(range(1, len(ranked_skipped) + 1))
     skipped_tiers = {m.tier for m in ranked_skipped if m.tier is not None}
     assert "free" in skipped_tiers
     assert any(m.tier is None for m in ranked_skipped)
-    # Remaining active models stay in the Pareto ranking.
+    # Remaining active models stay in the Pareto ranking when max_burn is disabled.
     assert any(m.id == "lima-argon" for m in ranked_skipped)
+    # Under default max_burn (50%), high-burn lima-argon (141.2%) is excluded.
+    ranked_default = _rank(models, skip_models={"india-4"})
+    assert all(m.id != "lima-argon" for m in ranked_default)
 
 
 def test_rank_json_includes_effective_quality():
@@ -1099,21 +1140,46 @@ def test_workload_profiles():
     assert effective_quality(m, profile="general") == 50.0
     assert effective_quality(m, profile="engineering") == 40.0
 
-    # Fast profile scales intelligence by TPS
-    q_fast = effective_quality(m, profile="fast")
-    expected_fast = 50.0 * (0.85 + 0.15 * min(2.0, 120.0 / 100.0))
-    assert abs(q_fast - expected_fast) < 1e-6
-
-    # Fast profile capped at 2.0x TPS
+    # Fast profile uses raw Intelligence Index (no speed scaling) with a 150 tok/s floor.
+    assert effective_quality(m, profile="fast") == 50.0
     m_hyper = make_model("hyper", aa_iq=50.0, aa_engineering=40.0, speed_tps=300.0)
-    q_hyper = effective_quality(m_hyper, profile="fast")
-    assert abs(q_hyper - (50.0 * (0.85 + 0.15 * 2.0))) < 1e-6
-
-    # Fast profile without TPS or zero TPS
+    assert effective_quality(m_hyper, profile="fast") == 50.0
     m_no_tps = make_model("no-tps", aa_iq=50.0, aa_engineering=40.0)
     assert effective_quality(m_no_tps, profile="fast") == 50.0
-    m_zero_tps = make_model("zero-tps", aa_iq=50.0, aa_engineering=40.0, speed_tps=0.0)
-    assert effective_quality(m_zero_tps, profile="fast") == 50.0
+
+    # Fast paid pool excludes models below 150 tok/s or without measured speed,
+    # while keeping free-tier unmeasured models eligible for the free tier.
+    slow_paid = make_model(
+        "slow-paid",
+        aa_iq=90.0,
+        speed_tps=120.0,
+        output=1.0,
+        plan_allowances={"go": 100.0},
+        request_estimates={"go": request_estimate(5000)},
+    )
+    fast_paid = make_model(
+        "fast-paid",
+        aa_iq=70.0,
+        speed_tps=200.0,
+        output=1.0,
+        plan_allowances={"go": 100.0},
+        request_estimates={"go": request_estimate(5000)},
+    )
+    unmeasured_free = make_model("unmeasured-free")
+    fast_sel = select_tiers(
+        apply_plan([slow_paid, fast_paid, unmeasured_free], "go"),
+        SelectionCriteria(profile="fast"),
+    )
+    assert fast_sel.primary["heavy"] == "opencode-go/fast-paid"
+    assert fast_sel.primary["free"] == "opencode-go/unmeasured-free"
+
+    # Graceful fallback when no model meets the built-in 150 tok/s fast floor.
+    fallback_sel = select_tiers(
+        apply_plan([slow_paid, unmeasured_free], "go"),
+        SelectionCriteria(profile="fast"),
+    )
+    assert fallback_sel.primary["heavy"] == "opencode-go/slow-paid"
+    assert fallback_sel.primary["free"] == "opencode-go/unmeasured-free"
 
     # Evaluate pareto and allocate tiers with profiles
     models = _get_fixture_models()
@@ -1250,11 +1316,13 @@ def test_evaluate_pareto_clears_stale_metrics_and_respects_skips():
         "mod-1",
         aa_iq=90.0,
         output=10.0,
-        monthly_allowance=100.0,
+        plan_allowances={"go": 100.0},
+        request_estimates={"go": request_estimate(5000)},
         bpe=0.99,
         is_pareto=True,
         effective_quality=1.0,
     )
+    apply_plan([m1], "go")
     m2_unbenchmarked = NormalizedModel(
         id="mod-2",
         aa_iq=None,
@@ -1285,7 +1353,7 @@ def test_evaluate_pareto_clears_stale_metrics_and_respects_skips():
     # m2 was unbenchmarked: stale bpe, is_pareto, and effective_quality must be cleared
     assert r2.bpe is None
     assert r2.is_pareto is None
-    assert r2.effective_quality == 0.0
+    assert r2.effective_quality is None
 
     # m3 was skipped: burn and quality were computed, but stale bpe and is_pareto cleared
     assert r3.composite_burn_pct is not None
@@ -1344,8 +1412,15 @@ def test_allocate_tiers_pareto_reuses_frontier_when_smaller_than_tiers():
 
 
 def test_light_quality_floor_rejects_weak_zero_burn_model():
-    strong = make_model("strong-cheap", aa_iq=50.0, output=1.0, monthly_allowance=100.0)
+    strong = make_model(
+        "strong-cheap",
+        aa_iq=50.0,
+        output=1.0,
+        plan_allowances={"go": 100.0},
+        request_estimates={"go": request_estimate(10000)},
+    )
     weak_free = make_model("weak-free", aa_iq=10.0)
+    apply_plan([strong, weak_free], "go")
 
     tiers = _tiers([strong, weak_free])
     assert tiers["free"] == "opencode-go/weak-free"
@@ -1358,7 +1433,14 @@ def test_light_quality_floor_rejects_weak_zero_burn_model():
 
 def test_zero_burn_model_wins_value_tiers_by_quality():
     free = make_model("free-strong", aa_iq=60.0)
-    paid = make_model("paid-good", aa_iq=90.0, output=1.0, monthly_allowance=100.0)
+    paid = make_model(
+        "paid-good",
+        aa_iq=90.0,
+        output=1.0,
+        plan_allowances={"go": 100.0},
+        request_estimates={"go": request_estimate(5000)},
+    )
+    apply_plan([free, paid], "go")
 
     tiers = _tiers([free, paid])
 
@@ -1698,12 +1780,14 @@ def test_profile_specs_sync_and_exports():
         assert isinstance(spec, WorkloadProfile)
 
     assert PROFILE_SPECS["general"] == WorkloadProfile(
-        aa_category="intelligence", speed_scaled=False
+        aa_category="intelligence", min_speed_tps=None
     )
     assert PROFILE_SPECS["engineering"] == WorkloadProfile(
-        aa_category="engineering", speed_scaled=False
+        aa_category="engineering", min_speed_tps=None
     )
-    assert PROFILE_SPECS["fast"] == WorkloadProfile(aa_category="intelligence", speed_scaled=True)
+    assert PROFILE_SPECS["fast"] == WorkloadProfile(
+        aa_category="intelligence", min_speed_tps=DEFAULT_FAST_MIN_SPEED
+    )
 
     with pytest.raises(FrozenInstanceError):
         PROFILE_SPECS["general"].aa_category = "engineering"  # type: ignore[misc]
@@ -1753,10 +1837,10 @@ def test_tier_ranking_and_catalog_tie_breaking():
         "l-cheap", iq=20.0, burn=1.0, bpe=1.0, speed_tps=10.0, release_date="2026-01-01"
     )
     l_tied_fast = make_frontier_model(
-        "l-tied-fast", iq=30.0, burn=2.0, bpe=0.8, speed_tps=200.0, release_date="2026-01-01"
+        "l-tied-fast", iq=30.0, burn=6.0, bpe=0.8, speed_tps=200.0, release_date="2026-01-01"
     )
     l_tied_newer = make_frontier_model(
-        "l-tied-newer", iq=30.0, burn=2.0, bpe=0.8, speed_tps=10.0, release_date="2026-10-01"
+        "l-tied-newer", iq=30.0, burn=6.0, bpe=0.8, speed_tps=10.0, release_date="2026-10-01"
     )
     with _assume_every_model_is_pareto():
         light_sel = select_tiers([l_tied_newer, l_tied_fast, l_cheapest], SelectionCriteria())
@@ -1836,7 +1920,12 @@ def test_ineligible_paid_aa_is_a_hard_failure(allocator, scenario):
     else:
         overrides["model_type"] = "embedding"
 
-    with pytest.raises(BenchmarksUnavailableError, match="no eligible models"):
+    expected_exc = (
+        NoEligibleModelsError
+        if scenario in {"skipped", "privacy", "context"}
+        else BenchmarksUnavailableError
+    )
+    with pytest.raises(expected_exc):
         allocator([make_model("benchmarked", **overrides)], criteria)
 
 
@@ -1875,12 +1964,109 @@ def test_capability_emptied_pool_is_not_an_aa_failure(allocator):
     assert not isinstance(health_exc.value, BenchmarksUnavailableError)
 
 
-def test_coding_only_paid_benchmark_satisfies_aa_requirement():
+def test_coding_only_paid_benchmark_requires_engineering_profile():
     model = make_model("coding-only", aa_engineering=85.0, monthly_allowance=15.0, output=1.0)
 
-    selection = select_tiers([model], SelectionCriteria())
-    ranked = rank_catalog([model], SelectionCriteria())
+    with pytest.raises(BenchmarksUnavailableError):
+        select_tiers([model], SelectionCriteria(profile="general"))
+
+    selection = select_tiers([model], SelectionCriteria(profile="engineering"))
+    ranked = rank_catalog([model], SelectionCriteria(profile="engineering"))
 
     assert selection.primary["heavy"] == "opencode-go/coding-only"
     assert ranked[0].tier == "heavy"
     assert ranked[0].effective_quality == 85.0
+
+
+def test_default_max_burn_relaxation_and_strict_override():
+    assert SelectionCriteria().max_burn == DEFAULT_MAX_BURN == 50.0
+    expensive = make_model(
+        "expensive",
+        aa_iq=80.0,
+        output=10.0,
+        plan_allowances={"go": 15.0},
+        request_estimates={"go": request_estimate(1000)},
+    )
+    apply_plan([expensive], "go")
+    assert compute_burn_pct(expensive) == 100.0
+
+    # Default 50% cap relaxes gracefully when nothing survives it.
+    sel = select_tiers([expensive], SelectionCriteria())
+    assert sel.primary["heavy"] == "opencode-go/expensive"
+
+    # Explicit --max-burn raises NoEligibleModelsError rather than BenchmarksUnavailableError.
+    with pytest.raises(NoEligibleModelsError, match="max_burn=60%"):
+        select_tiers([expensive], SelectionCriteria(max_burn=60.0, strict_max_burn=True))
+
+
+def test_practical_frontier_diminishing_returns_guardrail():
+    assert MAX_MARGINAL_BURN_PER_PCT_QUALITY == 2.0
+    # Zero-burn anchor -> cheap leap accepted (0.53/pct) -> overpriced step rejected (3.56/pct).
+    points = [(38.0, 0.56), (43.0, 7.58), (48.0, 49.0)]
+    assert practical_frontier_indices(points) == [0, 1]
+
+    # Rejected intermediate point does not block a later worthwhile leap from the anchor.
+    leap_points = [(40.0, 0.0), (41.0, 10.0), (50.0, 20.0)]
+    assert practical_frontier_indices(leap_points) == [0, 2]
+
+    # Full engine flow: rank preserves is_pareto=True while heavy picks the practical leader.
+    cheap = make_model(
+        "cheap",
+        aa_iq=40.0,
+        output=1.0,
+        plan_allowances={"go": 100.0},
+        request_estimates={"go": request_estimate(100000)},
+    )
+    flagship = make_model(
+        "flagship",
+        aa_iq=45.0,
+        output=10.0,
+        plan_allowances={"go": 100.0},
+        request_estimates={"go": request_estimate(2500)},
+    )
+    apply_plan([cheap, flagship], "go")
+    # +12.5% quality for +39.0% burn = 3.12 burn per +1% quality -> pruned from heavy.
+    sel = select_tiers([cheap, flagship], SelectionCriteria())
+    assert sel.primary["heavy"] == "opencode-go/cheap"
+    ranked = {m.id: m for m in rank_catalog([cheap, flagship], SelectionCriteria())}
+    assert ranked["flagship"].is_pareto is True
+    assert ranked["cheap"].is_pareto is True
+
+
+def test_practical_frontier_bottom_value_upgrade_guardrail():
+    assert BOTTOM_UPGRADE_MAX_BURN_PER_PCT_QUALITY == 0.05
+    assert MIN_BOTTOM_UPGRADE_QUALITY_GAIN_PCT == 10.0
+
+    # Weak free (23, 0%) vs strong cheap (42, 0.49%): +82.6% qual for 0.0059 burn/+1% -> pruned.
+    assert practical_frontier_indices([(23.0, 0.0), (42.0, 0.49)]) == [1]
+
+    # Weak free (23, 0%) vs expensive paid (42, 15%): 0.18 burn/+1% > 0.05 -> kept.
+    assert practical_frontier_indices([(23.0, 0.0), (42.0, 15.0)]) == [0, 1]
+
+    # Slim quality gain (37 -> 38, +2.7% < 10%) -> NOT pruned despite low burn delta.
+    assert practical_frontier_indices([(37.0, 0.49), (38.0, 0.56)]) == [0, 1]
+
+    # Exact (q, burn) ties: skipped together when upgraded, preserved when kept.
+    assert practical_frontier_indices([(23.0, 0.0), (23.0, 0.0), (42.0, 0.49)]) == [2]
+    assert practical_frontier_indices([(37.0, 0.49), (37.0, 0.49), (38.0, 0.56)]) == [0, 1, 2]
+
+    # Mediocre free clearing 60% balanced floor (29, 0%) vs strong cheap (42, 0.49%):
+    # pruned from practical_frontier so balanced cannot invert below light; rank keeps is_pareto=True
+    # and the free tier still picks the free model.
+    weak_free = make_model("weak-free", aa_iq=29.0)
+    strong_cheap = make_model(
+        "strong-cheap",
+        aa_iq=42.0,
+        output=0.5,
+        plan_allowances={"go": 100.0},
+        request_estimates={"go": request_estimate(204000)},
+    )
+    apply_plan([weak_free, strong_cheap], "go")
+    sel = select_tiers([weak_free, strong_cheap], SelectionCriteria())
+    assert sel.primary["heavy"] == "opencode-go/strong-cheap"
+    assert sel.primary["balanced"] == "opencode-go/strong-cheap"
+    assert sel.primary["light"] == "opencode-go/strong-cheap"
+    assert sel.primary["free"] == "opencode-go/weak-free"
+    ranked = {m.id: m for m in rank_catalog([weak_free, strong_cheap], SelectionCriteria())}
+    assert ranked["weak-free"].is_pareto is True
+    assert ranked["strong-cheap"].is_pareto is True

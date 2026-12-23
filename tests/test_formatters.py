@@ -1012,3 +1012,27 @@ def test_render_run_settings_lines_shows_health_filters():
     (filters,) = [line for line in render_run_settings_lines(legacy) if "**Filters**" in line]
     assert "outage excluded `False`" in filters
     assert "degraded excluded `False`" in filters
+
+
+def test_explain_tiers_includes_effective_quality_and_serializes_inf_burn():
+    import math
+
+    from opencode_go_model_optimizer.engine.criteria import SelectionCriteria
+    from opencode_go_model_optimizer.formatters.select import explain_tiers, settings_payload
+    from tests.factories import make_model
+
+    m = make_model(
+        "inf-burn",
+        aa_iq=50.0,
+        output=10.0,
+        monthly_allowance=15.0,
+        composite_burn_pct=math.inf,
+        effective_quality=50.0,
+    )
+    expl = explain_tiers({"heavy": m.full_id}, [m])
+    assert expl["heavy"]["effective_quality"] == 50.0
+    assert expl["heavy"]["quota_burn_pct"] is None
+
+    payload = settings_payload(SelectionCriteria(min_speed=120.0, max_burn=0.0))
+    assert payload["min_speed"] == 120.0
+    assert payload["max_burn"] == 0.0

@@ -2,6 +2,7 @@
 
 import contextlib
 import re
+import sys
 import time
 from collections.abc import Iterable
 from datetime import UTC, datetime
@@ -146,13 +147,22 @@ def _aa_index_keys(slug: str, name: str, creator: str) -> list[str]:
     return keys
 
 
-def _aa_entry_rank(entry: dict[str, Any], is_canonical: bool) -> tuple[int, float, float]:
+def _aa_entry_rank(
+    entry: dict[str, Any], is_canonical: bool
+) -> tuple[int, int, float, float, int, int]:
     iq_value = finite_float(entry.get("iq"))
     engineering_value = finite_float(entry.get("engineering"))
+    has_headline = 1 if (iq_value is not None or engineering_value is not None) else 0
+    tps_value = finite_float(entry.get("tps"))
+    categories = entry.get("categories")
+    cat_count = len(categories) if isinstance(categories, dict) else 0
     return (
+        has_headline,
         1 if is_canonical else 0,
         iq_value if iq_value is not None else -1.0,
         engineering_value if engineering_value is not None else -1.0,
+        1 if tps_value is not None else 0,
+        cat_count,
     )
 
 
@@ -463,13 +473,17 @@ def fetch_aa_benchmarks(
                     }
                     is_canonical = not _is_aa_effort_variant(slug, name)
                     rank = _aa_entry_rank(entry, is_canonical)
+                    has_headline = rank[0] == 1
                     for key in _aa_index_keys(slug, name, creator):
                         prev_rank = ranks.get(key)
-                        # Exact slug always maps to its own record; normalized keys keep the
-                        # canonical/highest-IQ entry.
-                        if key == slug or prev_rank is None or rank > prev_rank:
+                        # Exact slug wins when it carries a headline index; otherwise keep the
+                        # highest-ranked entry so a headline-less slug never shadows a richer variant.
+                        if key == slug and has_headline:
                             benchmarks[key] = entry
-                            ranks[key] = (2, float("inf"), float("inf")) if key == slug else rank
+                            ranks[key] = (2, 2, float("inf"), float("inf"), 1, sys.maxsize)
+                        elif prev_rank is None or rank > prev_rank:
+                            benchmarks[key] = entry
+                            ranks[key] = rank
 
                 if has_more:
                     total_pages = (

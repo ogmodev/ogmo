@@ -1,5 +1,6 @@
 """Selection criteria and shared eligibility rules."""
 
+import math
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -8,6 +9,9 @@ from opencode_go_model_optimizer.ingest.models import (
     NormalizedModel,
     classify_catalog_model,
 )
+
+DEFAULT_MAX_BURN: float = 50.0
+DEFAULT_FAST_MIN_SPEED: float = 150.0
 
 
 @dataclass(frozen=True)
@@ -34,7 +38,9 @@ class SelectionCriteria:
     min_context: int = 0
     min_output: int = 0
     max_output_cost: float | None = None
-    max_burn: float | None = None
+    max_burn: float | None = DEFAULT_MAX_BURN
+    strict_max_burn: bool = False
+    min_speed: float | None = None
     profile: str = "general"
     weights: tuple[float, float] | None = None
     # Price multiplier basis: now | blended (7-day average) | worst (7-day max) | list (ignore).
@@ -43,9 +49,30 @@ class SelectionCriteria:
     plan: str = DEFAULT_PLAN  # active plan used for published allowance lookups
 
 
-def has_benchmark_data(m: NormalizedModel) -> bool:
-    """Return whether a model has Artificial Analysis benchmark data."""
-    return m.aa_iq is not None or m.aa_engineering is not None or bool(m.aa_categories)
+def is_strict_max_burn(c: SelectionCriteria) -> bool:
+    """Return True when ``max_burn`` was explicitly supplied rather than defaulted."""
+    return c.strict_max_burn or (c.max_burn is not None and c.max_burn != DEFAULT_MAX_BURN)
+
+
+def effective_min_speed(c: SelectionCriteria) -> float | None:
+    """Return the active minimum output speed floor (tok/s), or None when disabled."""
+    if c.min_speed is not None:
+        return c.min_speed if c.min_speed > 0 else None
+    return DEFAULT_FAST_MIN_SPEED if c.profile == "fast" else None
+
+
+def has_benchmark_data(
+    m: NormalizedModel,
+    *,
+    profile: str = "general",
+    weights: tuple[float, float] | None = None,
+) -> bool:
+    """Return whether a model has the headline AA index(es) required for scoring."""
+    if weights is not None:
+        return m.aa_iq is not None and m.aa_engineering is not None
+    if profile == "engineering":
+        return m.aa_engineering is not None
+    return m.aa_iq is not None
 
 
 def catalogue_eligibility_reason(m: NormalizedModel, *, plan: str) -> str | None:
@@ -154,6 +181,23 @@ def exclusion_reasons(m: NormalizedModel, c: SelectionCriteria) -> list[str]:
         return health
     if kind == "free":
         return []
-    return (
-        [] if has_benchmark_data(m) else ["no Artificial Analysis benchmark for Pareto paid tiers"]
-    )
+    if not has_benchmark_data(m, profile=c.profile, weights=c.weights):
+        if m.aa_iq is None and m.aa_engineering is None:
+            return ["no Artificial Analysis benchmark for Pareto paid tiers"]
+        if c.weights is not None:
+            return ["missing AA Intelligence or Engineering Index for custom weights"]
+        if c.profile == "engineering":
+            return ["no AA Engineering Index for 'engineering' profile"]
+        return [f"no AA Intelligence Index for '{c.profile}' profile"]
+    if c.max_burn is not None:
+        from opencode_go_model_optimizer.engine.pareto import compute_burn_pct
+
+        burn = compute_burn_pct(m)
+        if not math.isfinite(burn):
+            return ["no published request estimate (unbounded burn)"]
+        if burn > c.max_burn:
+            return [f"burn {burn:.1f}% exceeds max burn {c.max_burn:g}%"]
+    min_spd = effective_min_speed(c)
+    if min_spd is not None and (m.speed_tps is None or m.speed_tps < min_spd):
+        return [f"speed below {min_spd:g} tok/s minimum"]
+    return []

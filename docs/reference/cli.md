@@ -112,7 +112,9 @@ These options apply to `select` and `rank`. `diff` also accepts `--profile`.
 | `--weights <iq,engineering>` | category rating | Override the category rating with an Intelligence/Engineering blend |
 | `--price-basis {now,blended,worst,list}` | `blended` | Apply conditional price multipliers as of `--at`; `blended` is the 7-day time-weighted average, `worst` the 7-day maximum, `list` ignores multipliers |
 | `--at <ISO8601>` | now | Reference time for `--price-basis` |
-| `--max-burn <pct>` | none | Maximum monthly quota burn per 1,000 turns |
+| `--max-burn <pct>` | `50` | Maximum monthly quota burn per 1,000 turns (`0` = free only; mutually exclusive with `--no-max-burn`) |
+| `--no-max-burn` | off | Disable the default `50%` monthly quota burn cap |
+| `--min-speed <tok/s>` | profile default | Minimum output speed in tokens/sec (overrides `fast` profile's `150 tok/s` floor; `0` disables) |
 | `--max-output-cost <usd>` | none | Maximum output price per 1M tokens |
 
 ### Filters and privacy
