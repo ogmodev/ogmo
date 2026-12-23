@@ -32,7 +32,9 @@ from opencode_go_model_optimizer.engine.pareto import (
     evaluate_pareto,
 )
 from opencode_go_model_optimizer.engine.tiers import (
+    BOTTOM_UPGRADE_MAX_BURN_PER_PCT_QUALITY,
     MAX_MARGINAL_BURN_PER_PCT_QUALITY,
+    MIN_BOTTOM_UPGRADE_QUALITY_GAIN_PCT,
     BenchmarksUnavailableError,
     CapabilityGateError,
     NoEligibleModelsError,
@@ -925,10 +927,10 @@ def test_allocate_tiers_pareto_comprehensive():
     assert tiers_pref["heavy"] == "opencode-go/alpha-flash"
 
     # 2. Multiple frontier models exercise the heavy and balanced quality bands.
-    m1 = make_model("f-heavy", aa_iq=90.0, monthly_allowance=100.0, output=10.0)
+    m1 = make_model("f-heavy", aa_iq=90.0, monthly_allowance=100.0, output=20.0)
     m2 = make_model("f-bal", aa_iq=60.0, monthly_allowance=100.0, output=5.0)
     m3 = make_model("f-light", aa_iq=30.0, monthly_allowance=100.0, output=2.0)
-    m4 = make_model("sub-heavy", aa_iq=85.0, monthly_allowance=100.0, output=20.0)
+    m4 = make_model("sub-heavy", aa_iq=85.0, monthly_allowance=100.0, output=30.0)
     m5 = make_model("sub-bal", aa_iq=55.0, monthly_allowance=100.0, output=15.0)
     m6 = make_model("sub-light", aa_iq=25.0, monthly_allowance=100.0, output=5.0)
     m_free = make_model("free-1")
@@ -1835,10 +1837,10 @@ def test_tier_ranking_and_catalog_tie_breaking():
         "l-cheap", iq=20.0, burn=1.0, bpe=1.0, speed_tps=10.0, release_date="2026-01-01"
     )
     l_tied_fast = make_frontier_model(
-        "l-tied-fast", iq=30.0, burn=2.0, bpe=0.8, speed_tps=200.0, release_date="2026-01-01"
+        "l-tied-fast", iq=30.0, burn=6.0, bpe=0.8, speed_tps=200.0, release_date="2026-01-01"
     )
     l_tied_newer = make_frontier_model(
-        "l-tied-newer", iq=30.0, burn=2.0, bpe=0.8, speed_tps=10.0, release_date="2026-10-01"
+        "l-tied-newer", iq=30.0, burn=6.0, bpe=0.8, speed_tps=10.0, release_date="2026-10-01"
     )
     with _assume_every_model_is_pareto():
         light_sel = select_tiers([l_tied_newer, l_tied_fast, l_cheapest], SelectionCriteria())
@@ -2029,3 +2031,42 @@ def test_practical_frontier_diminishing_returns_guardrail():
     ranked = {m.id: m for m in rank_catalog([cheap, flagship], SelectionCriteria())}
     assert ranked["flagship"].is_pareto is True
     assert ranked["cheap"].is_pareto is True
+
+
+def test_practical_frontier_bottom_value_upgrade_guardrail():
+    assert BOTTOM_UPGRADE_MAX_BURN_PER_PCT_QUALITY == 0.05
+    assert MIN_BOTTOM_UPGRADE_QUALITY_GAIN_PCT == 10.0
+
+    # Weak free (23, 0%) vs strong cheap (42, 0.49%): +82.6% qual for 0.0059 burn/+1% -> pruned.
+    assert practical_frontier_indices([(23.0, 0.0), (42.0, 0.49)]) == [1]
+
+    # Weak free (23, 0%) vs expensive paid (42, 15%): 0.18 burn/+1% > 0.05 -> kept.
+    assert practical_frontier_indices([(23.0, 0.0), (42.0, 15.0)]) == [0, 1]
+
+    # Slim quality gain (37 -> 38, +2.7% < 10%) -> NOT pruned despite low burn delta.
+    assert practical_frontier_indices([(37.0, 0.49), (38.0, 0.56)]) == [0, 1]
+
+    # Exact (q, burn) ties: skipped together when upgraded, preserved when kept.
+    assert practical_frontier_indices([(23.0, 0.0), (23.0, 0.0), (42.0, 0.49)]) == [2]
+    assert practical_frontier_indices([(37.0, 0.49), (37.0, 0.49), (38.0, 0.56)]) == [0, 1, 2]
+
+    # Mediocre free clearing 60% balanced floor (29, 0%) vs strong cheap (42, 0.49%):
+    # pruned from practical_frontier so balanced cannot invert below light; rank keeps is_pareto=True
+    # and the free tier still picks the free model.
+    weak_free = make_model("weak-free", aa_iq=29.0)
+    strong_cheap = make_model(
+        "strong-cheap",
+        aa_iq=42.0,
+        output=0.5,
+        plan_allowances={"go": 100.0},
+        request_estimates={"go": request_estimate(204000)},
+    )
+    apply_plan([weak_free, strong_cheap], "go")
+    sel = select_tiers([weak_free, strong_cheap], SelectionCriteria())
+    assert sel.primary["heavy"] == "opencode-go/strong-cheap"
+    assert sel.primary["balanced"] == "opencode-go/strong-cheap"
+    assert sel.primary["light"] == "opencode-go/strong-cheap"
+    assert sel.primary["free"] == "opencode-go/weak-free"
+    ranked = {m.id: m for m in rank_catalog([weak_free, strong_cheap], SelectionCriteria())}
+    assert ranked["weak-free"].is_pareto is True
+    assert ranked["strong-cheap"].is_pareto is True

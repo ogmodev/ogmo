@@ -916,8 +916,20 @@ def test_analysis_renders_dynamic_y_axis_inf_value_and_pruned_band() -> None:
     payload["explanations"]["heavy"]["quota_burn_pct"] = 141.24
     rank_models = [
         {
-            "full_id": "opencode-go/free-top",
-            "name": "Free Top",
+            "full_id": "opencode-go/weak-free",
+            "name": "Weak Free",
+            "aa_iq": 10.0,
+            "effective_quality": 10.0,
+            "composite_burn_pct": 0.0,
+            "is_zero_cost": True,
+            "cost": {"output": 0.0},
+            "limit": {"context": 128000},
+            "is_pareto": True,
+            "rank": 1,
+        },
+        {
+            "full_id": "opencode-go/cheap-top",
+            "name": "Cheap Top",
             "aa_iq": 20.0,
             "effective_quality": 20.0,
             "composite_burn_pct": 0.0,
@@ -925,7 +937,7 @@ def test_analysis_renders_dynamic_y_axis_inf_value_and_pruned_band() -> None:
             "cost": {"output": 0.0},
             "limit": {"context": 128000},
             "is_pareto": True,
-            "rank": 1,
+            "rank": 2,
         },
         {
             "full_id": "opencode-go/pruned-hi",
@@ -936,16 +948,17 @@ def test_analysis_renders_dynamic_y_axis_inf_value_and_pruned_band() -> None:
             "cost": {"output": 5.0},
             "limit": {"context": 128000},
             "is_pareto": True,
-            "rank": 2,
+            "rank": 3,
         },
     ]
     plan_payloads = {"go": payload, "go-plus": payload}
     md = _MOD.render_analysis_markdown(payload, rank_models, plan_payloads=plan_payloads)
     assert 'y-axis "Quota Burn %" 0 --> 150' in md
     assert (
-        "| `opencode-go/free-top` | 20.0 | - | `20.0` | 0.0% | - | ∞ | heavy, balanced, light |"
+        "| `opencode-go/cheap-top` | 20.0 | - | `20.0` | 0.0% | - | ∞ | heavy, balanced, light |"
         in md
     )
     assert "pruned (diminishing returns)" in md
+    assert "pruned (outclassed on value)" in md
     assert "max burn `0`" in md
     assert "min speed `150.0`" in md

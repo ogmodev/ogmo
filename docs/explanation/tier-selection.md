@@ -110,11 +110,20 @@ command fails instead of using a different ranking method.
 ## 6. Pick the tier winners
 
 Before setting quality bands, the selector walks the Pareto frontier in ascending burn order to
-build the **practical frontier** (diminishing-returns guardrail). Starting at the lowest-burn
-frontier model, each higher-quality step is admitted only if its marginal burn per `+1%` relative
-quality gain is at most `2.0` (`(burn - anchor_burn) / ((q - anchor_q) / anchor_q * 100) <= 2.0`).
-Exact `(quality, burn)` ties are kept for deterministic tie-breaking, and `is_pareto` / `bpe` in
-`rank` remain mathematically pure.
+build the **practical frontier** with two symmetric value guardrails:
+
+1. **Top diminishing-returns cap:** Starting at the lowest-burn frontier model, each higher-quality
+   step is admitted only if its marginal burn per `+1%` relative quality gain is at most `2.0`
+   (`(burn - anchor_burn) / ((q - anchor_q) / anchor_q * 100) <= 2.0`).
+2. **Bottom value-upgrade floor:** Walking upward from the cheapest accepted model, a model is
+   stepped past if any higher-quality model on the accepted frontier delivers at least `+10%`
+   relative quality gain for at most `0.05` extra burn per `+1%` quality. This stops weak free or
+   ultra-cheap models from beating substantially stronger near-free models on price alone across
+   both `balanced` and `light` (while leaving the `free` tier unaffected and keeping `LIGHT_QUALITY_RATIO = 0.4`
+   as the backstop).
+
+Exact `(quality, burn)` ties are kept for deterministic tie-breaking (and skipped together if
+upgraded past), and `is_pareto` / `bpe` in `rank` remain mathematically pure.
 
 Let `best` be the highest quality on the practical frontier. The tier rankings are:
 

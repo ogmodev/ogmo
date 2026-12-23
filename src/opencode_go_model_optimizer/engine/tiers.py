@@ -37,6 +37,8 @@ HEAVY_QUALITY_RATIO = 0.9
 BALANCED_QUALITY_RATIO = 0.6
 LIGHT_QUALITY_RATIO = 0.4
 MAX_MARGINAL_BURN_PER_PCT_QUALITY = 2.0
+BOTTOM_UPGRADE_MAX_BURN_PER_PCT_QUALITY = 0.05
+MIN_BOTTOM_UPGRADE_QUALITY_GAIN_PCT = 10.0
 
 
 def _value(quality: float, burn: float) -> float:
@@ -74,12 +76,17 @@ def practical_frontier_indices(
     points: Sequence[tuple[float, float]],
     *,
     max_marginal_burn_per_pct_q: float = MAX_MARGINAL_BURN_PER_PCT_QUALITY,
+    bottom_upgrade_max_burn_per_pct_q: float = BOTTOM_UPGRADE_MAX_BURN_PER_PCT_QUALITY,
+    min_bottom_upgrade_quality_gain_pct: float = MIN_BOTTOM_UPGRADE_QUALITY_GAIN_PCT,
 ) -> list[int]:
-    """Indices of ``(quality, burn)`` points passing the diminishing-returns walk.
+    """Indices of ``(quality, burn)`` points passing the two-sided practical frontier walk.
 
-    Walks ascending by ``(burn, -quality)`` and advances the anchor only when the
-    marginal quota burn per ``+1%`` relative quality gain stays within
-    ``max_marginal_burn_per_pct_q``.
+    Walks ascending by ``(burn, -quality)``:
+    - Top guardrail: advances the anchor only when marginal quota burn per ``+1%``
+      relative quality gain stays within ``max_marginal_burn_per_pct_q``.
+    - Bottom guardrail: steps past a low-quality cheap/free model when a stronger
+      model above it gains at least ``min_bottom_upgrade_quality_gain_pct``% quality
+      for at most ``bottom_upgrade_max_burn_per_pct_q`` extra burn per ``+1%`` quality.
     """
     if len(points) <= 1:
         return list(range(len(points)))
@@ -108,18 +115,44 @@ def practical_frontier_indices(
         if marginal_cost <= max_marginal_burn_per_pct_q + 1e-9:
             accepted.append(idx)
             anchor_q, anchor_burn = q, burn
-    return accepted
+
+    start = 0
+    while start < len(accepted) - 1:
+        cur_q, cur_burn = points[accepted[start]]
+        if cur_q <= 0.0:
+            break
+        upgraded: int | None = None
+        for j in range(start + 1, len(accepted)):
+            q, burn = points[accepted[j]]
+            if q <= cur_q:
+                continue
+            pct_q_gain = (q - cur_q) / cur_q * 100.0
+            marginal_cost = (burn - cur_burn) / pct_q_gain
+            if (
+                pct_q_gain >= min_bottom_upgrade_quality_gain_pct - 1e-9
+                and marginal_cost <= bottom_upgrade_max_burn_per_pct_q + 1e-9
+            ):
+                upgraded = j
+                break
+        if upgraded is None:
+            break
+        start = upgraded
+    return accepted[start:]
 
 
 def practical_frontier(
     frontier: Sequence[NormalizedModel],
     *,
     max_marginal_burn_per_pct_q: float = MAX_MARGINAL_BURN_PER_PCT_QUALITY,
+    bottom_upgrade_max_burn_per_pct_q: float = BOTTOM_UPGRADE_MAX_BURN_PER_PCT_QUALITY,
+    min_bottom_upgrade_quality_gain_pct: float = MIN_BOTTOM_UPGRADE_QUALITY_GAIN_PCT,
 ) -> list[NormalizedModel]:
-    """Return the subset of Pareto-frontier models passing the diminishing-returns guardrail."""
+    """Return the subset of Pareto-frontier models passing the two-sided value guardrails."""
     indices = practical_frontier_indices(
         [(m.effective_quality or 0.0, model_burn(m)) for m in frontier],
         max_marginal_burn_per_pct_q=max_marginal_burn_per_pct_q,
+        bottom_upgrade_max_burn_per_pct_q=bottom_upgrade_max_burn_per_pct_q,
+        min_bottom_upgrade_quality_gain_pct=min_bottom_upgrade_quality_gain_pct,
     )
     return [frontier[i] for i in indices]
 

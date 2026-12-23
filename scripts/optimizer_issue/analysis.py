@@ -165,9 +165,11 @@ def _pareto_rows(
     heavy: float,
     balanced: float,
     light: float,
-    pruned_ids: set[str] | None = None,
+    top_pruned_ids: set[str] | None = None,
+    bottom_pruned_ids: set[str] | None = None,
 ) -> list[list[str]]:
-    pruned = pruned_ids or set()
+    top_pruned = top_pruned_ids or set()
+    bottom_pruned = bottom_pruned_ids or set()
     rows: list[list[str]] = []
     for m in pareto_models:
         q = _model_quality(m)
@@ -178,8 +180,10 @@ def _pareto_rows(
             value_str = format_float(
                 q / burn if burn is not None and burn > 0 and q > 0 else 0.0, 2
             )
-        if m["full_id"] in pruned:
+        if m["full_id"] in top_pruned:
             bands_str = "pruned (diminishing returns)"
+        elif m["full_id"] in bottom_pruned:
+            bands_str = "pruned (outclassed on value)"
         else:
             bands: list[str] = []
             if q >= heavy:
@@ -235,9 +239,18 @@ def render_analysis_markdown(
         )
     )
     practical_models = [m for i, m in enumerate(pareto_models) if i in practical_idx]
-    pruned_ids = {m["full_id"] for i, m in enumerate(pareto_models) if i not in practical_idx}
     top_source = practical_models or pareto_models
     top_quality = max((_model_quality(m) for m in top_source), default=0.0)
+    top_pruned_ids = {
+        m["full_id"]
+        for i, m in enumerate(pareto_models)
+        if i not in practical_idx and _model_quality(m) > top_quality
+    }
+    bottom_pruned_ids = {
+        m["full_id"]
+        for i, m in enumerate(pareto_models)
+        if i not in practical_idx and m["full_id"] not in top_pruned_ids
+    }
     heavy_cutoff = HEAVY_QUALITY_RATIO * top_quality
     balanced_cutoff = BALANCED_QUALITY_RATIO * top_quality
     light_cutoff = LIGHT_QUALITY_RATIO * top_quality
@@ -273,7 +286,12 @@ def render_analysis_markdown(
                     "Eligible Bands",
                 ],
                 _pareto_rows(
-                    pareto_models, heavy_cutoff, balanced_cutoff, light_cutoff, pruned_ids
+                    pareto_models,
+                    heavy_cutoff,
+                    balanced_cutoff,
+                    light_cutoff,
+                    top_pruned_ids,
+                    bottom_pruned_ids,
                 ),
             ),
         ]
