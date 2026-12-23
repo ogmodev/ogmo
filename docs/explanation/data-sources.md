@@ -11,7 +11,7 @@ benchmark snapshot.
 | OpenCode Go docs | Privacy table, retention days, agreement notes and Global-region requirements | Live on each fetch |
 | models.dev `opencode-go` provider | Release dates, context and output limits when the catalogue omits them | Live on each fetch |
 | Go console JavaScript bundle | Per-model token profiles used for request estimates | Scraped and cached in the snapshot |
-| Artificial Analysis | Intelligence Index, Engineering Index and output speed | Live with `AA_API_KEY`, or from the local cache |
+| Artificial Analysis | Intelligence Index, Engineering Index and output speed (plus Capability Indexes stored passively as snapshot metadata) | Live with `AA_API_KEY`, or from the local cache |
 
 Pricing class comes from published prices and allowances, never from an ID or name suffix.
 Training is a separate published flag.

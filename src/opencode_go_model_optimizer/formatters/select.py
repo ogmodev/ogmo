@@ -1,6 +1,7 @@
 """Formatters for tier selection outputs."""
 
 import json
+import math
 from collections.abc import Callable, Iterable, Mapping
 from functools import partial
 from typing import Any, Literal
@@ -140,6 +141,7 @@ def settings_payload(criteria: SelectionCriteria) -> dict[str, Any]:
         "min_output": criteria.min_output,
         "max_output_cost": criteria.max_output_cost,
         "max_burn": criteria.max_burn,
+        "min_speed": criteria.min_speed,
         "skip": sorted(criteria.skip_models),
         "prefer": dict(sorted(criteria.preferred_tiers.items())),
         "weights": list(criteria.weights) if criteria.weights else None,
@@ -199,7 +201,12 @@ def explain_tiers(
                 "monthly_allowance": serialize_inf_float(m.monthly_allowance),
                 "output_cost_per_1m": m.cost.output,
                 "turn_cost_usd": round(turn_cost, 6) if turn_cost is not None else None,
-                "quota_burn_pct": round(quota_burn, 2) if quota_burn is not None else 0.0,
+                "quota_burn_pct": (
+                    round(quota_burn, 2)
+                    if (quota_burn is not None and math.isfinite(quota_burn))
+                    else (None if quota_burn is not None else 0.0)
+                ),
+                "effective_quality": m.effective_quality,
                 "aa_iq": m.aa_iq,
                 "aa_engineering": m.aa_engineering,
                 "speed_tps": m.speed_tps,

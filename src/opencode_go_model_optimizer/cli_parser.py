@@ -199,11 +199,23 @@ def _build_parent_parsers() -> tuple[
         default=None,
         help="Maximum output token cost in USD per 1M tokens",
     )
-    filt.add_argument(
+    burn_group = filt.add_mutually_exclusive_group()
+    burn_group.add_argument(
         "--max-burn",
         type=float,
         default=None,
-        help="Maximum monthly quota burn percentage per 1,000 turns",
+        help="Maximum monthly quota burn percentage per 1,000 turns (default: 50; 0 = free only)",
+    )
+    burn_group.add_argument(
+        "--no-max-burn",
+        action="store_true",
+        help="Disable the default 50%% monthly quota burn cap",
+    )
+    filt.add_argument(
+        "--min-speed",
+        type=float,
+        default=None,
+        help="Minimum output speed in tokens/sec (overrides fast profile's 150 tok/s floor; 0 disables)",
     )
     filt.add_argument(
         "--weights",

@@ -1036,6 +1036,39 @@ def test_create_snapshot_attaches_aa_categories():
     assert merged.aa_iq == 50.0
 
 
+def test_fetch_aa_benchmarks_headline_less_slug_does_not_shadow_richer_variant():
+    api_response = {
+        "data": [
+            {
+                "slug": "argon-model",
+                "name": "Argon Model",
+                "evaluations": {"artificial_analysis_healthcare_and_medical_index": 50.0},
+            },
+            {
+                "slug": "argon-model-high",
+                "name": "Argon Model (high)",
+                "evaluations": {
+                    "artificial_analysis_intelligence_index": 51.0,
+                    "artificial_analysis_engineering_index": 57.0,
+                },
+                "performance_v3": {"mean_output_tokens_per_second": 90.0},
+            },
+        ]
+    }
+    client = mock_http_client(lambda r: httpx.Response(200, json=api_response))
+    bench = fetch_aa_benchmarks("k", client=client)
+    assert bench["argonmodel"]["iq"] == 51.0
+    assert bench["argonmodel"]["engineering"] == 57.0
+    assert bench["argonmodel"]["tps"] == 90.0
+
+    # Also verify a headline-less canonical slug arriving second cannot shadow a richer effort variant.
+    reversed_response = {"data": list(reversed(api_response["data"]))}
+    client_rev = mock_http_client(lambda r: httpx.Response(200, json=reversed_response))
+    bench_rev = fetch_aa_benchmarks("k", client=client_rev)
+    assert bench_rev["argonmodel"]["iq"] == 51.0
+    assert bench_rev["argonmodel"]["engineering"] == 57.0
+
+
 def test_fetch_aa_benchmarks_v2_paginates_and_reads_performance_v3():
     pages = {
         1: {

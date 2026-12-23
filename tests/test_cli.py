@@ -325,6 +325,7 @@ def test_cli_select_filters_and_overrides(snap_path, capsys):
         "heavy=opencode-go/lima-argon",
         "--min-context",
         "100000",
+        "--no-max-burn",
     )
     assert data["tiers"]["heavy"] == "opencode-go/lima-argon"
     assert data["names"]["heavy"] == "Lima Argon"
@@ -682,12 +683,36 @@ def test_cli_select_profile_and_explain(snap_path, capsys):
     assert "turn_cost_usd" in data["explanations"]["heavy"]
     assert data["excluded"] == [
         {
+            "model_id": "opencode-go/alpha-pro",
+            "reasons": ["speed below 150 tok/s minimum"],
+        },
+        {
+            "model_id": "opencode-go/bravo-5.3",
+            "reasons": ["speed below 150 tok/s minimum"],
+        },
+        {
+            "model_id": "opencode-go/bravo-5.4",
+            "reasons": ["burn 101.1% exceeds max burn 50%"],
+        },
+        {
+            "model_id": "opencode-go/bravo-flash",
+            "reasons": ["speed below 150 tok/s minimum"],
+        },
+        {
+            "model_id": "opencode-go/charlie-4.7",
+            "reasons": ["burn 118.3% exceeds max burn 50%"],
+        },
+        {
             "model_id": "opencode-go/delta-contributor",
             "reasons": ["paid model trains on request data (enable --allow-paid-training)"],
         },
         {
             "model_id": "opencode-go/delta-plus-contributor",
             "reasons": ["paid model trains on request data (enable --allow-paid-training)"],
+        },
+        {
+            "model_id": "opencode-go/echo-5.6-luna",
+            "reasons": ["speed below 150 tok/s minimum"],
         },
         {
             "model_id": "opencode-go/echo-decision",
@@ -698,8 +723,44 @@ def test_cli_select_profile_and_explain(snap_path, capsys):
             "reasons": ["no Artificial Analysis benchmark for Pareto paid tiers"],
         },
         {
+            "model_id": "opencode-go/golf-pro",
+            "reasons": ["speed below 150 tok/s minimum"],
+        },
+        {
+            "model_id": "opencode-go/hotel-flash",
+            "reasons": ["speed below 150 tok/s minimum"],
+        },
+        {
+            "model_id": "opencode-go/hotel-pro",
+            "reasons": ["speed below 150 tok/s minimum"],
+        },
+        {
+            "model_id": "opencode-go/india-3",
+            "reasons": ["speed below 150 tok/s minimum"],
+        },
+        {
+            "model_id": "opencode-go/india-3.1-flash",
+            "reasons": ["speed below 150 tok/s minimum"],
+        },
+        {
+            "model_id": "opencode-go/india-4",
+            "reasons": ["speed below 150 tok/s minimum"],
+        },
+        {
             "model_id": "opencode-go/juliet-3.7-plus",
             "reasons": ["no Artificial Analysis benchmark for Pareto paid tiers"],
+        },
+        {
+            "model_id": "opencode-go/juliet-3.8-flash",
+            "reasons": ["speed below 150 tok/s minimum"],
+        },
+        {
+            "model_id": "opencode-go/juliet-3.8-max",
+            "reasons": ["burn 123.6% exceeds max burn 50%"],
+        },
+        {
+            "model_id": "opencode-go/juliet-4-max",
+            "reasons": ["speed below 150 tok/s minimum"],
         },
         {
             "model_id": "opencode-go/juliet-embedding",
@@ -710,6 +771,10 @@ def test_cli_select_profile_and_explain(snap_path, capsys):
             "reasons": ["free model trains on request data (enable --allow-free-training)"],
         },
         {
+            "model_id": "opencode-go/lima-argon",
+            "reasons": ["burn 141.2% exceeds max burn 50%"],
+        },
+        {
             "model_id": "opencode-go/lima-decision",
             "reasons": ["not a text model (type 'decision')"],
         },
@@ -718,8 +783,20 @@ def test_cli_select_profile_and_explain(snap_path, capsys):
             "reasons": ["not a text model (type 'embedding')"],
         },
         {
+            "model_id": "opencode-go/mike-4",
+            "reasons": ["speed below 150 tok/s minimum"],
+        },
+        {
+            "model_id": "opencode-go/mike-flash",
+            "reasons": ["speed below 150 tok/s minimum"],
+        },
+        {
             "model_id": "opencode-go/november-2.5",
             "reasons": ["requires Global workspace region (enable --allow-global-region)"],
+        },
+        {
+            "model_id": "opencode-go/oscar-5",
+            "reasons": ["speed below 150 tok/s minimum"],
         },
         {
             "model_id": "opencode-go/papa-1.14",
@@ -1742,3 +1819,44 @@ def test_cli_prints_aa_telemetry_to_stderr(snap_path, tmp_path, monkeypatch, cap
         in err
     )
     assert json.loads(out)["snapshot"]["benchmark_stats"]["requests"] == 4
+
+
+def test_cli_no_max_burn_min_speed_and_no_eligible_exit_code(snap_path, capsys):
+    # Default max_burn is 50.0; --no-max-burn sets it to None.
+    default_data = run_cli_json(capsys, "select", "--format", "json", "--snapshot", str(snap_path))
+    assert default_data["settings"]["max_burn"] == 50.0
+    assert default_data["settings"]["min_speed"] is None
+
+    unbounded = run_cli_json(
+        capsys, "select", "--format", "json", "--snapshot", str(snap_path), "--no-max-burn"
+    )
+    assert unbounded["settings"]["max_burn"] is None
+
+    # --max-burn and --no-max-burn are mutually exclusive.
+    with pytest.raises(SystemExit) as exc:
+        parse_args(["select", "--max-burn", "20", "--no-max-burn"])
+    assert exc.value.code == 2
+
+    # --min-speed 0 disables fast's 150 tok/s floor so india-4 (115 tps) wins heavy.
+    fast_unbounded = run_cli_json(
+        capsys,
+        "select",
+        "--format",
+        "json",
+        "--snapshot",
+        str(snap_path),
+        "--profile",
+        "fast",
+        "--min-speed",
+        "0",
+    )
+    assert fast_unbounded["settings"]["min_speed"] == 0.0
+    assert fast_unbounded["tiers"]["heavy"] == "opencode-go/india-4"
+
+    # Explicit --min-speed filtering out every model exits 1 (not 4).
+    from opencode_go_model_optimizer.cli import main as cli_main
+
+    code = cli_main(["select", "--snapshot", str(snap_path), "--min-speed", "99999"])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "NoEligibleModelsError" in err

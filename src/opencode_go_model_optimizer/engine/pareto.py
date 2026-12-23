@@ -6,7 +6,10 @@ from collections.abc import Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 
-from opencode_go_model_optimizer.engine.criteria import has_benchmark_data
+from opencode_go_model_optimizer.engine.criteria import (
+    DEFAULT_FAST_MIN_SPEED,
+    has_benchmark_data,
+)
 from opencode_go_model_optimizer.ingest.models import (
     NormalizedModel,
     is_model_available,
@@ -16,16 +19,16 @@ from opencode_go_model_optimizer.ingest.models import (
 
 @dataclass(frozen=True)
 class WorkloadProfile:
-    """AA category and speed-scaling parameters for a workload profile."""
+    """AA headline index and optional speed floor for a workload profile."""
 
     aa_category: str = "intelligence"
-    speed_scaled: bool = False
+    min_speed_tps: float | None = None
 
 
 PROFILE_SPECS: dict[str, WorkloadProfile] = {
     "general": WorkloadProfile(aa_category="intelligence"),
     "engineering": WorkloadProfile(aa_category="engineering"),
-    "fast": WorkloadProfile(aa_category="intelligence", speed_scaled=True),
+    "fast": WorkloadProfile(aa_category="intelligence", min_speed_tps=DEFAULT_FAST_MIN_SPEED),
 }
 
 
@@ -71,68 +74,50 @@ def compute_burn_pct(m: NormalizedModel) -> float:
     return 1000.0 / est.per_month * 100.0 * mult
 
 
-def _aa_category_score(m: NormalizedModel, category: str) -> float | None:
-    """Return a model's score for an AA category, when published."""
-    if category == "intelligence":
-        return m.aa_iq
-    if category == "engineering":
-        return m.aa_engineering
-    return m.aa_categories.get(category)
-
-
-def _fallback_score(m: NormalizedModel) -> float:
-    """First available AA score: intelligence, engineering, then any category."""
-    for value in (
-        m.aa_iq,
-        m.aa_engineering,
-        *(m.aa_categories[k] for k in sorted(m.aa_categories)),
-    ):
-        if value is not None:
-            return float(value)
-    return 0.0
-
-
 def effective_quality(
     m: NormalizedModel,
     profile: str = "general",
     weights: tuple[float, float] | None = None,
-) -> float:
-    """Compute effective quality from the profile's AA category rating.
+) -> float | None:
+    """Return the model's quality on the active profile's AA headline index.
 
     ``general`` and ``fast`` use the Intelligence Index, ``engineering`` uses
-    the Engineering Index; a missing category falls back to any published AA
-    score. Explicit ``weights`` keep the legacy intelligence/coding blend.
-    ``fast`` additionally scales quality by output speed.
+    the Engineering Index, and explicit ``weights`` blend both indexes. Returns
+    ``None`` when the required index(es) are missing — no cross-index or
+    category fallback is performed.
     """
     spec = PROFILE_SPECS[profile]
     if weights is not None:
         iq_weight, coding_weight = weights
         if m.aa_iq is not None and m.aa_engineering is not None:
-            base_q = iq_weight * m.aa_iq + coding_weight * m.aa_engineering
-        else:
-            base_q = _fallback_score(m)
-    else:
-        scored = _aa_category_score(m, spec.aa_category)
-        base_q = float(scored) if scored is not None else _fallback_score(m)
-
-    if spec.speed_scaled and base_q > 0 and m.speed_tps is not None and m.speed_tps > 0:
-        return base_q * (0.85 + 0.15 * min(2.0, m.speed_tps / 100.0))
-    return base_q
+            return float(iq_weight * m.aa_iq + coding_weight * m.aa_engineering)
+        return None
+    if spec.aa_category == "engineering":
+        return float(m.aa_engineering) if m.aa_engineering is not None else None
+    return float(m.aa_iq) if m.aa_iq is not None else None
 
 
 def filter_benchmarked_models(
     models: Sequence[NormalizedModel],
     skip_models: AbstractSet[str] = frozenset(),
+    *,
+    profile: str = "general",
+    weights: tuple[float, float] | None = None,
+    min_speed_tps: float | None = None,
 ) -> list[NormalizedModel]:
-    """Return available, benchmarked models not in ``skip_models``.
+    """Return available models with the required AA index(es) not in ``skip_models``.
 
     Zero-cost (free) models are included: their AA results are real quality data, and
     with zero burn they can legitimately win any tier.
     """
+    speed_floor = min_speed_tps if min_speed_tps is not None and min_speed_tps > 0 else None
     return [
         m
         for m in models
-        if is_model_available(m) and has_benchmark_data(m) and not matches_any_id(m, skip_models)
+        if is_model_available(m)
+        and has_benchmark_data(m, profile=profile, weights=weights)
+        and not matches_any_id(m, skip_models)
+        and (speed_floor is None or (m.speed_tps is not None and m.speed_tps >= speed_floor))
     ]
 
 
@@ -141,6 +126,7 @@ def evaluate_pareto(
     profile: str = "general",
     skip_models: AbstractSet[str] | None = None,
     weights: tuple[float, float] | None = None,
+    min_speed_tps: float | None = None,
 ) -> list[NormalizedModel]:
     """Return copies of the models with Quota Burn and Bidirectional Pareto Efficiency (BPE) set.
 
@@ -156,23 +142,33 @@ def evaluate_pareto(
         m.effective_quality = effective_quality(m, profile=profile, weights=weights)
         m.composite_burn_pct = compute_burn_pct(m)
 
-    # Models with benchmark intelligence (zero-cost models included), minus skips
-    benchmarked = filter_benchmarked_models(models, skips)
+    # Models with the required AA headline index (zero-cost models included), minus skips.
+    if min_speed_tps is None:
+        default_floor = PROFILE_SPECS[profile].min_speed_tps
+        benchmarked = filter_benchmarked_models(
+            models, skips, profile=profile, weights=weights, min_speed_tps=default_floor
+        )
+        if not benchmarked and default_floor is not None:
+            benchmarked = filter_benchmarked_models(
+                models, skips, profile=profile, weights=weights, min_speed_tps=None
+            )
+    else:
+        benchmarked = filter_benchmarked_models(
+            models, skips, profile=profile, weights=weights, min_speed_tps=min_speed_tps
+        )
     if not benchmarked:
         return models
 
-    # 2. Compute BPE over benchmarked pool
+    # 2. Compute BPE over benchmarked pool (only finite-burn models define the frontier)
     qb_list = [(m.effective_quality or 0.0, m.composite_burn_pct or 0.0) for m in benchmarked]
 
-    # Precompute min_burn_at_q using single-pass min_burn_by_q
+    # Precompute min_burn_at_q using single-pass min_burn_by_q (finite burns only)
     min_burn_by_q: dict[float, float] = {}
     for q, b in qb_list:
-        if not math.isnan(b):
+        if math.isfinite(b):
             curr = min_burn_by_q.get(q)
             if curr is None or b < curr:
                 min_burn_by_q[q] = b
-        elif q not in min_burn_by_q:
-            min_burn_by_q[q] = float("inf")
 
     q_to_min_burn: dict[float, float] = {}
     running_min_burn = float("inf")
@@ -180,9 +176,9 @@ def evaluate_pareto(
         running_min_burn = min(running_min_burn, min_burn_by_q[uq])
         q_to_min_burn[uq] = running_min_burn
 
-    # Precompute max_q_at_burn using models sorted by burn ascending
+    # Precompute max_q_at_burn using finite-burn models sorted by burn ascending
     sorted_by_burn = sorted(
-        [item for item in qb_list if not math.isnan(item[1])],
+        [item for item in qb_list if math.isfinite(item[1])],
         key=lambda x: x[1],
     )
     burns_sorted = [x[1] for x in sorted_by_burn]
@@ -195,15 +191,18 @@ def evaluate_pareto(
     for idx, m in enumerate(benchmarked):
         q, burn = qb_list[idx]
 
+        # Non-finite burn (missing request estimate / NaN) can never sit on the frontier.
+        if not math.isfinite(burn):
+            m.bpe = 0.0
+            m.is_pareto = False
+            continue
+
         # Factor 1: Burn Efficiency against peers with Quality >= q
         min_burn_at_q = q_to_min_burn.get(q, burn)
-        if math.isinf(burn) or math.isnan(burn) or burn <= 0.0:
-            burn_eff = 1.0 if burn == 0.0 else 0.0
-        else:
-            burn_eff = min(1.0, min_burn_at_q / burn)
+        burn_eff = (1.0 if burn == 0.0 else 0.0) if burn <= 0.0 else min(1.0, min_burn_at_q / burn)
 
         # Factor 2: Quality Efficiency against peers with burn <= burn
-        if math.isnan(burn) or not burns_sorted:
+        if not burns_sorted:
             max_q_at_burn = q
         else:
             idx_b = bisect.bisect_right(burns_sorted, burn + 1e-9)

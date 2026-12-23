@@ -62,6 +62,7 @@ SETTINGS_KEYS = {
     "max_retention_days",
     "min_context",
     "min_output",
+    "min_speed",
     "prefer",
     "price_basis",
     "profile",

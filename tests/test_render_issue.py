@@ -907,3 +907,45 @@ def test_transient_exit_four_renders_as_unavailable(tmp_path: Path) -> None:
     assert (
         "- **Pareto**: **UNAVAILABLE** (transient Artificial Analysis failure, exit `4`)" in issue
     )
+
+
+def test_analysis_renders_dynamic_y_axis_inf_value_and_pruned_band() -> None:
+    payload = _select_payload()
+    payload["settings"]["max_burn"] = 0
+    payload["settings"]["min_speed"] = 150.0
+    payload["explanations"]["heavy"]["quota_burn_pct"] = 141.24
+    rank_models = [
+        {
+            "full_id": "opencode-go/free-top",
+            "name": "Free Top",
+            "aa_iq": 20.0,
+            "effective_quality": 20.0,
+            "composite_burn_pct": 0.0,
+            "is_zero_cost": True,
+            "cost": {"output": 0.0},
+            "limit": {"context": 128000},
+            "is_pareto": True,
+            "rank": 1,
+        },
+        {
+            "full_id": "opencode-go/pruned-hi",
+            "name": "Pruned Hi",
+            "aa_iq": 22.0,
+            "effective_quality": 22.0,
+            "composite_burn_pct": 40.0,
+            "cost": {"output": 5.0},
+            "limit": {"context": 128000},
+            "is_pareto": True,
+            "rank": 2,
+        },
+    ]
+    plan_payloads = {"go": payload, "go-plus": payload}
+    md = _MOD.render_analysis_markdown(payload, rank_models, plan_payloads=plan_payloads)
+    assert 'y-axis "Quota Burn %" 0 --> 150' in md
+    assert (
+        "| `opencode-go/free-top` | 20.0 | - | `20.0` | 0.0% | - | ∞ | heavy, balanced, light |"
+        in md
+    )
+    assert "pruned (diminishing returns)" in md
+    assert "max burn `0`" in md
+    assert "min speed `150.0`" in md

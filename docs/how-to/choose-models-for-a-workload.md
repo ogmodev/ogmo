@@ -10,7 +10,7 @@ workload looks different. Examples that omit `--plan` select every OpenCode plan
 | --- | --- |
 | `general` | Mixed chat and tool work (the default) |
 | `engineering` | Repository editing and code generation (AA Engineering Index) |
-| `fast` | Latency-sensitive, high-throughput work (Intelligence Index scaled by speed) |
+| `fast` | Latency-sensitive, high-throughput work (raw Intelligence Index with a `>= 150 tok/s` speed floor) |
 
 ```bash
 opencode-go-model-optimizer select --profile engineering --format table
@@ -53,14 +53,17 @@ is ignored and reported as a warning when the snapshot is built.
 
 | Goal | Option |
 | --- | --- |
-| Cap quota burn | `--max-burn 2.5` |
+| Cap quota burn | `--max-burn 2.5` (default is `50%`; use `--no-max-burn` to disable) |
+| Require output speed | `--min-speed 150` (overrides `fast`'s `150 tok/s` floor; `0` disables) |
 | Cap output price | `--max-output-cost 15.0` |
 | Require a context window | `--min-context 100000` |
 | Require a maximum output size | `--min-output 32000` |
 | Exclude specific models | `--skip model-id` |
 
-`--max-burn` is a percentage of the monthly allowance per 1,000 turns. `--max-output-cost` is USD
-per 1M output tokens; zero-cost models are exempt from that cap.
+`--max-burn` is a percentage of the monthly allowance per 1,000 turns (default `50%`; pass
+`--no-max-burn` to lift the cap or `--max-burn 0` for free-only). `--min-speed` enforces a
+measured output speed floor in tokens/sec. `--max-output-cost` is USD per 1M output tokens;
+zero-cost models are exempt from that cap.
 
 ## Ask for alternatives and reasoning
 

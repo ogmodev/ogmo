@@ -258,6 +258,10 @@ def render_run_settings_lines(
     """Render the Run Settings Markdown section from an effective settings/criteria dict."""
     if not settings:
         return []
+    max_ret = settings["max_retention_days"]
+    max_out_cost = settings["max_output_cost"]
+    max_burn = settings["max_burn"]
+    min_spd = settings.get("min_speed")
     lines = [
         heading,
         "",
@@ -267,7 +271,7 @@ def render_run_settings_lines(
         f"- **Global regions**: {'allowed' if settings['allow_global_region'] else 'blocked'} "
         f"| **Paid training**: {'allowed' if settings['allow_paid_training'] else 'blocked'} "
         f"| **Free training**: {'allowed' if settings['allow_free_training'] else 'blocked'}",
-        f"- **Filters**: max retention `{settings['max_retention_days'] or 'none'}` "
+        f"- **Filters**: max retention `{max_ret if max_ret is not None else 'none'}` "
         f"| ZDR required `{settings['require_zdr']}` "
         f"| vision required `{settings.get('require_vision', False)}` "
         f"| tools required `{settings.get('require_tools', False)}` "
@@ -276,8 +280,9 @@ def render_run_settings_lines(
         f"| degraded excluded `{settings.get('exclude_degraded', False)}` "
         f"| min context `{settings['min_context']}` "
         f"| min output `{settings['min_output']}` "
-        f"| max output cost `{settings['max_output_cost'] or 'none'}` "
-        f"| max burn `{settings['max_burn'] or 'none'}`",
+        f"| max output cost `{max_out_cost if max_out_cost is not None else 'none'}` "
+        f"| max burn `{max_burn if max_burn is not None else 'none'}` "
+        f"| min speed `{min_spd if min_spd is not None else 'none'}`",
     ]
     skip = settings["skip"]
     prefer = settings["prefer"]

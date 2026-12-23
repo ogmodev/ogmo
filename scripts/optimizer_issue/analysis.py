@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 from typing import Any
 
 from opencode_go_model_optimizer.engine.tiers import (
     BALANCED_QUALITY_RATIO,
     HEAVY_QUALITY_RATIO,
+    LIGHT_QUALITY_RATIO,
     STANDARD_TIERS,
+    practical_frontier_indices,
 )
 from opencode_go_model_optimizer.formatters.markdown import (
     format_allowance_value,
@@ -130,13 +133,15 @@ def _render_multi_plan_section(
     ]
 
     if len(burn_items) >= 2:
+        max_bar = max((item[1] for item in burn_items), default=0.0)
+        y_max = max(100, math.ceil(max_bar / 10.0) * 10)
         lines.extend(
             [
                 "",
                 *render_mermaid_xychart(
                     "Quota Burn % Across Plans and Tiers",
                     [item[0] for item in burn_items],
-                    y_axis='"Quota Burn %" 0 --> 100',
+                    y_axis=f'"Quota Burn %" 0 --> {y_max}',
                     bars=[[item[1] for item in burn_items]],
                 ),
             ]
@@ -156,19 +161,34 @@ def _collect_pareto_models(
 
 
 def _pareto_rows(
-    pareto_models: list[dict[str, Any]], heavy: float, balanced: float
+    pareto_models: list[dict[str, Any]],
+    heavy: float,
+    balanced: float,
+    light: float,
+    pruned_ids: set[str] | None = None,
 ) -> list[list[str]]:
+    pruned = pruned_ids or set()
     rows: list[list[str]] = []
     for m in pareto_models:
         q = _model_quality(m)
         burn = _model_burn_pct(m)
-        value = q / burn if burn is not None and burn > 0 and q > 0 else 0.0
-        bands: list[str] = []
-        if q >= heavy:
-            bands.append("heavy")
-        if q >= balanced:
-            bands.append("balanced")
-        bands.append("light")
+        if burn == 0.0 and q > 0:
+            value_str = "∞"
+        else:
+            value_str = format_float(
+                q / burn if burn is not None and burn > 0 and q > 0 else 0.0, 2
+            )
+        if m["full_id"] in pruned:
+            bands_str = "pruned (diminishing returns)"
+        else:
+            bands: list[str] = []
+            if q >= heavy:
+                bands.append("heavy")
+            if q >= balanced:
+                bands.append("balanced")
+            if q >= light:
+                bands.append("light")
+            bands_str = ", ".join(bands) if bands else "-"
         values = _explanation_values(m)
         rows.append(
             [
@@ -178,8 +198,8 @@ def _pareto_rows(
                 f"`{format_float(q, 1)}`",
                 format_burn(burn),
                 format_allowance_value(m.get("monthly_allowance")),
-                format_float(value, 2),
-                ", ".join(bands),
+                value_str,
+                bands_str,
             ]
         )
     return rows
@@ -209,9 +229,18 @@ def render_analysis_markdown(
     )
 
     pareto_models, has_aa = _collect_pareto_models(rank_models)
-    top_quality = _model_quality(pareto_models[0]) if pareto_models else 0.0
+    practical_idx = set(
+        practical_frontier_indices(
+            [(_model_quality(m), _model_burn_pct(m) or 0.0) for m in pareto_models]
+        )
+    )
+    practical_models = [m for i, m in enumerate(pareto_models) if i in practical_idx]
+    pruned_ids = {m["full_id"] for i, m in enumerate(pareto_models) if i not in practical_idx}
+    top_source = practical_models or pareto_models
+    top_quality = max((_model_quality(m) for m in top_source), default=0.0)
     heavy_cutoff = HEAVY_QUALITY_RATIO * top_quality
     balanced_cutoff = BALANCED_QUALITY_RATIO * top_quality
+    light_cutoff = LIGHT_QUALITY_RATIO * top_quality
 
     generated_svgs: list[str] = []
     if charts_dir:
@@ -243,7 +272,9 @@ def render_analysis_markdown(
                     "Value",
                     "Eligible Bands",
                 ],
-                _pareto_rows(pareto_models, heavy_cutoff, balanced_cutoff),
+                _pareto_rows(
+                    pareto_models, heavy_cutoff, balanced_cutoff, light_cutoff, pruned_ids
+                ),
             ),
         ]
     )
