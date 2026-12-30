@@ -4,6 +4,7 @@ import math
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from opencode_go_model_optimizer.constants import PROVIDER_ID
 from opencode_go_model_optimizer.ingest.models import (
     DEFAULT_PLAN,
     NormalizedModel,
@@ -23,8 +24,10 @@ class SelectionCriteria:
     skip_models: frozenset[str] = frozenset()
     # OpenCode Go workspace privacy defaults. Everything is opt-in:
     # - Global-region models are blocked.
-    # - Paid endpoints that train on request data are blocked.
-    # - Free endpoints that train on request data are blocked (disables those free models).
+    # - Endpoints that train on request data are blocked:
+    #   - All OpenCode Go provider models (including $0 ones) require allow_paid_training
+    #     because OpenCode gates them behind "Allow paid endpoints that train on request data".
+    #   - Non-Go free endpoints require allow_free_training.
     allow_global_region: bool = False
     allow_paid_training: bool = False
     allow_free_training: bool = False
@@ -92,9 +95,12 @@ def privacy_reason(m: NormalizedModel, c: SelectionCriteria) -> str | None:
         return "requires Global workspace region (enable --allow-global-region)"
     if p.trains_on_data:
         free = classify_catalog_model(m, c.plan)[0] == "free"
-        if free and not c.allow_free_training:
-            return "free model trains on request data (enable --allow-free-training)"
-        if not free and not c.allow_paid_training:
+        if free and m.provider_id != PROVIDER_ID:
+            if not c.allow_free_training:
+                return "free model trains on request data (enable --allow-free-training)"
+        elif not c.allow_paid_training:
+            if free:
+                return "OpenCode Go model trains on request data (enable --allow-paid-training)"
             return "paid model trains on request data (enable --allow-paid-training)"
     if (c.require_zdr and p.zdr is not True) or (
         c.max_retention_days is not None

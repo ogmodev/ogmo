@@ -8,13 +8,16 @@ including `free`, and to pinned models. Examples that omit `--plan` select every
 | Control | Default | Flag to allow |
 | --- | --- | --- |
 | Models that require the **Global** workspace region | Blocked | `--allow-global-region` |
-| Paid endpoints that **train on request data** | Blocked | `--allow-paid-training` |
-| Free endpoints that **train on request data** | Blocked | `--allow-free-training` |
+| Paid endpoints (and all `opencode-go` models, including `$0` ones) that **train on request data** | Blocked | `--allow-paid-training` |
+| Non-`opencode-go` free endpoints that **train on request data** | Blocked | `--allow-free-training` |
 | Zero data retention | Not required | `--require-zdr` |
 | Retention limit | Not limited | `--max-retention-days N` |
 
 Training is the privacy control. A model's pricing class comes from published prices and
-allowances, never from an ID or name suffix such as `-contributor`.
+allowances, never from an ID or name suffix such as `-contributor`. OpenCode's console gates
+`opencode-go` models (even `$0` ones with no monthly allowance, such as `beam-contributor`)
+behind **"Allow paid endpoints that train on request data"**, so all `opencode-go` models that
+train on request data require `--allow-paid-training` rather than `--allow-free-training`.
 
 ## Allow a specific exception
 

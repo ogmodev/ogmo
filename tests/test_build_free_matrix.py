@@ -143,6 +143,7 @@ def test_tristate_passthrough(tmp_path: Path) -> None:
     for zdr in (True, False, None):
         free = make_model(
             "free-a",
+            provider_id="other",
             privacy=Privacy(zdr=zdr, trains_on_data=True, retention_days=0, limited_regions=False),
         )
         snap = write_snapshot(tmp_path / f"snap-{zdr}.json", [paid, free])

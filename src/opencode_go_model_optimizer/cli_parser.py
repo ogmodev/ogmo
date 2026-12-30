@@ -232,13 +232,14 @@ def _build_parent_parsers() -> tuple[
     filt.add_argument(
         "--allow-paid-training",
         action="store_true",
-        help="Allow paid endpoints that train on request data (blocked by default)",
+        help="Allow paid endpoints (and all opencode-go models, including $0 ones) "
+        "that train on request data (blocked by default)",
     )
     filt.add_argument(
         "--allow-free-training",
         action="store_true",
-        help="Allow free endpoints that train on request data (blocked by default; "
-        "turning this off disables those free models)",
+        help="Allow non-opencode-go free endpoints that train on request data "
+        "(blocked by default; opencode-go models require --allow-paid-training)",
     )
     filt.add_argument(
         "--max-retention-days",
