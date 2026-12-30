@@ -768,7 +768,7 @@ def test_cli_select_profile_and_explain(snap_path, capsys):
         },
         {
             "model_id": "opencode-go/kilo-free",
-            "reasons": ["free model trains on request data (enable --allow-free-training)"],
+            "reasons": ["OpenCode Go model trains on request data (enable --allow-paid-training)"],
         },
         {
             "model_id": "opencode-go/lima-argon",
@@ -808,7 +808,7 @@ def test_cli_select_profile_and_explain(snap_path, capsys):
         },
         {
             "model_id": "opencode-go/romeo-contributor",
-            "reasons": ["free model trains on request data (enable --allow-free-training)"],
+            "reasons": ["OpenCode Go model trains on request data (enable --allow-paid-training)"],
         },
     ]
 

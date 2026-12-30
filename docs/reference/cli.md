@@ -127,8 +127,8 @@ These options apply to `select` and `rank`.
 | `--min-context <tokens>` | `0` | Minimum context window |
 | `--min-output <tokens>` | `0` | Minimum output token limit |
 | `--allow-global-region` | off | Allow models whose docs require the Global workspace region |
-| `--allow-paid-training` | off | Allow paid endpoints that train on request data |
-| `--allow-free-training` | off | Allow free endpoints that train on request data |
+| `--allow-paid-training` | off | Allow paid endpoints (and all `opencode-go` models, including `$0` ones) that train on request data |
+| `--allow-free-training` | off | Allow non-`opencode-go` free endpoints that train on request data |
 | `--require-zdr` | off | Only allow zero-data-retention models; unknown retention fails |
 | `--max-retention-days <N>` | none | Exclude models retaining data longer than N days; unknown retention fails |
 | `--require-vision` | off | Only allow models whose vision capability is proven; `false`, `null` or missing fails |

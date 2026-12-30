@@ -122,7 +122,8 @@ def _benchmarked_paid(mid="paid", **kwargs):
         ({}, Privacy(requires_global_region=True), False),
         ({"allow_global_region": True}, Privacy(requires_global_region=True), True),
         ({}, Privacy(trains_on_data=True), False),
-        ({"allow_free_training": True}, Privacy(trains_on_data=True), True),
+        ({"allow_free_training": True}, Privacy(trains_on_data=True), False),
+        ({"allow_paid_training": True}, Privacy(trains_on_data=True), True),
         ({}, Privacy(trains_on_data=False), True),
         ({"max_retention_days": 30}, Privacy(retention_days=30), True),
         ({"max_retention_days": 29}, Privacy(retention_days=30), False),
@@ -150,22 +151,35 @@ def test_passes_privacy_training_controls():
         privacy=Privacy(trains_on_data=True),
     )
     free_train = _m("free", Privacy(trains_on_data=True))
+    non_go_free_train = make_model(
+        "free", provider_id="other", privacy=Privacy(trains_on_data=True)
+    )
 
     assert not passes_privacy(paid_train, SelectionCriteria())
     assert passes_privacy(paid_train, SelectionCriteria(allow_paid_training=True))
     assert passes_privacy(paid_clean, SelectionCriteria())
     # Contributor status no longer adds a separate consent gate.
     assert passes_privacy(consent_train, SelectionCriteria(allow_paid_training=True))
+    # OpenCode Go $0 models that train require allow_paid_training, not allow_free_training.
     assert not passes_privacy(free_train, SelectionCriteria())
-    assert passes_privacy(free_train, SelectionCriteria(allow_free_training=True))
+    assert not passes_privacy(free_train, SelectionCriteria(allow_free_training=True))
+    assert passes_privacy(free_train, SelectionCriteria(allow_paid_training=True))
+    # Non-Go free models remain gated by allow_free_training.
+    assert not passes_privacy(non_go_free_train, SelectionCriteria())
+    assert passes_privacy(non_go_free_train, SelectionCriteria(allow_free_training=True))
+    assert not passes_privacy(non_go_free_train, SelectionCriteria(allow_paid_training=True))
 
 
 def test_privacy_reason_reports_non_training_failure():
     from opencode_go_model_optimizer.engine.criteria import privacy_reason
 
     m = _m("free", Privacy(trains_on_data=True, zdr=False))
-    c = SelectionCriteria(allow_free_training=True, require_zdr=True)
+    c = SelectionCriteria(allow_paid_training=True, require_zdr=True)
     assert privacy_reason(m, c) == "excluded by privacy criteria"
+    assert (
+        privacy_reason(m, SelectionCriteria(allow_free_training=True))
+        == "OpenCode Go model trains on request data (enable --allow-paid-training)"
+    )
 
 
 def test_free_tier_privacy_defaults():
@@ -181,11 +195,15 @@ def test_free_tier_privacy_defaults():
     allowed = SelectionCriteria(allow_global_region=True)
     assert select_tiers([glob, local, paid], allowed).primary["free"] == "opencode-go/glob"
 
-    # Free models that train are blocked by default.
+    # OpenCode Go free models that train require allow_paid_training (not allow_free_training).
     train = _m("train", Privacy(trains_on_data=True))
     assert select_tiers([train, paid], SelectionCriteria()).primary["free"] == ""
     assert (
         select_tiers([train, paid], SelectionCriteria(allow_free_training=True)).primary["free"]
+        == ""
+    )
+    assert (
+        select_tiers([train, paid], SelectionCriteria(allow_paid_training=True)).primary["free"]
         == "opencode-go/train"
     )
 
@@ -230,10 +248,12 @@ def test_cli_flags_filter_free_tier(privacy_snapshot, capsys):
     out, _ = _select(capsys, privacy_snapshot)
     assert out["tiers"]["free"] == "opencode-go/free-plain"
     out, _ = _select(capsys, privacy_snapshot, "--allow-free-training")
+    assert out["tiers"]["free"] == "opencode-go/free-plain"
+    out, _ = _select(capsys, privacy_snapshot, "--allow-paid-training")
     assert out["tiers"]["free"] == "opencode-go/free-train"
     out, _ = _select(capsys, privacy_snapshot, "--allow-global-region")
     assert out["tiers"]["free"] == "opencode-go/free-global"
-    out, _ = _select(capsys, privacy_snapshot, "--allow-global-region", "--allow-free-training")
+    out, _ = _select(capsys, privacy_snapshot, "--allow-global-region", "--allow-paid-training")
     assert out["tiers"]["free"] == "opencode-go/free-global"
     out, _ = _select(capsys, privacy_snapshot, "--require-zdr")
     assert out["tiers"]["free"] == "opencode-go/free-plain"
@@ -282,7 +302,7 @@ def test_explain_and_rank_include_privacy(privacy_snapshot, capsys):
                 "--format",
                 "table",
                 "--allow-global-region",
-                "--allow-free-training",
+                "--allow-paid-training",
             ]
         )
         == 0
